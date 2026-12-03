@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ElectroSim — Canvas & Reader</title>
+  <meta name="theme-color" content="#090d16" />
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://tailwindcss.com"></script>
+  <style>
+    body { background-color: #090d16; color: #e2e8f0; overflow: hidden; touch-action: none; }
+    .bg-grid {
+      background-size: 24px 24px;
+      background-image: 
+        linear-gradient(to right, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+    }
+    .pin-dot { transition: transform 0.15s, fill 0.15s; cursor: crosshair; }
+    .pin-dot:hover { transform: scale(1.4); fill: #38bdf8; }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col select-none font-sans">
+
+  <header class="h-14 bg-slate-900/90 border-b border-slate-800 px-3 flex items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400 font-bold">⚡</div>
+      <div>
+        <h1 class="text-sm font-bold text-white leading-none">ElectroSim</h1>
+        <span class="text-[10px] text-sky-400">Canvas & Reader</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 overflow-x-auto">
+      <select id="presetSelect" onchange="loadPreset(this.value)" class="bg-slate-800 text-xs text-slate-200 border border-slate-700 rounded-lg px-2 py-1.5 outline-none">
+        <option value="">📂 Contoh...</option>
+        <option value="led">Rangkaian LED 9V</option>
+        <option value="divider">Pembagi Tegangan</option>
+      </select>
+      <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700 rounded-lg px-2.5 py-1.5 whitespace-nowrap">
+        📥 Baca (.json)
+        <input type="file" id="fileInput" accept=".json" class="hidden" onchange="importSchema(event)" />
+      </label>
+      <button onclick="exportSchema()" class="bg-sky-600 hover:bg-sky-500 text-xs text-white font-medium rounded-lg px-2.5 py-1.5 whitespace-nowrap">💾 Simpan</button>
+      <button onclick="clearCanvas()" class="bg-rose-950/60 text-xs text-rose-300 border border-rose-800/50 rounded-lg px-2.5 py-1.5">🗑️</button>
+    </div>
+  </header>
+
+  <div class="flex-1 flex overflow-hidden relative">
+    <aside class="w-36 sm:w-44 bg-slate-900/80 border-r border-slate-800 p-2 flex flex-col gap-1.5 overflow-y-auto z-10">
+      <div class="text-[10px] font-semibold uppercase text-slate-400 px-1">Komponen</div>
+      <button onclick="addComponent('battery')" class="p-2 rounded-lg bg-slate-800/70 border border-slate-700/60 text-left text-xs">🔋 Baterai DC</button>
+      <button onclick="addComponent('resistor')" class="p-2 rounded-lg bg-slate-800/70 border border-slate-700/60 text-left text-xs">〰️ Resistor</button>
+      <button onclick="addComponent('capacitor')" class="p-2 rounded-lg bg-slate-800/70 border border-slate-700/60 text-left text-xs">⏸️ Kapasitor</button>
+      <button onclick="addComponent('led')" class="p-2 rounded-lg bg-slate-800/70 border border-slate-700/60 text-left text-xs">💡 LED</button>
+      <button onclick="addComponent('diode')" class="p-2 rounded-lg bg-slate-800/70 border border-slate-700/60 text-left text-xs">▶️ Dioda</button>
+      <button onclick="addComponent('switch')" class="p-2 rounded-lg bg-slate-800/70 border border-slate-700/60 text-left text-xs">🔌 Sakelar</button>
+      <button onclick="addComponent('ground')" class="p-2 rounded-lg bg-slate-800/70 border border-slate-700/60 text-left text-xs">⏚ Ground</button>
+    </aside>
+
+    <main id="canvasContainer" class="flex-1 relative bg-grid overflow-hidden">
+      <div id="wireHint" class="hidden absolute top-3 left-1/2 -translate-x-1/2 bg-sky-500/20 border border-sky-400 text-sky-200 text-xs px-3 py-1 rounded-full z-20">
+        Pilih pin tujuan untuk menyambung kabel...
+      </div>
+      <svg id="schematicSvg" class="w-full h-full">
+        <g id="wiresLayer"></g>
+        <g id="componentsLayer"></g>
+      </svg>
+    </main>
+
+    <aside class="w-48 sm:w-60 bg-slate-900/90 border-l border-slate-800 p-3 flex flex-col gap-3 overflow-y-auto z-10">
+      <div>
+        <div class="text-[10px] font-semibold uppercase text-slate-400 mb-2">Properti</div>
+        <div id="inspectorEmpty" class="text-xs text-slate-500 bg-slate-950/50 border border-slate-800 rounded-lg p-3 text-center">Ketuk komponen di kanvas</div>
+        <div id="inspectorForm" class="hidden flex-col gap-2 bg-slate-950/60 border border-slate-800 rounded-lg p-2.5">
+          <input id="propLabel" type="text" oninput="updateSelectedProp()" placeholder="Label" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white" />
+          <input id="propValue" type="text" oninput="updateSelectedProp()" placeholder="Nilai" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white" />
+          <div class="flex gap-1.5 pt-1">
+            <button onclick="rotateSelected()" class="flex-1 bg-slate-800 text-xs py-1.5 rounded border border-slate-700">🔄 Putar</button>
+            <button onclick="deleteSelected()" class="bg-rose-950 text-rose-300 text-xs px-2.5 py-1.5 rounded border border-rose-800/60">Hapus</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex-1 flex flex-col min-h-0 border-t border-slate-800 pt-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[10px] font-semibold uppercase text-sky-400">Schema Reader (BOM)</span>
+          <span id="compCount" class="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-300">0</span>
+        </div>
+        <div id="bomList" class="flex-1 overflow-y-auto flex flex-col gap-1.5 text-xs"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
