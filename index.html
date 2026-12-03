@@ -58,6 +58,7 @@
       </svg>
 
       <div id="drawPalette">
+        <button class="btn" style="border-color:#fbbf24; color:#fbbf24;" onclick="addNode('source')">+ Sumber Daya</button>
         <button class="btn" onclick="addNode('resistor')">+ Resistor</button>
         <button class="btn" onclick="addNode('cap')">+ Elko/Cap</button>
         <button class="btn" onclick="addNode('diode')">+ Dioda/Zener</button>
@@ -100,7 +101,8 @@
 
         <div style="margin-bottom:6px;">
           <label>Logika Fungsi Kerja</label>
-          <select id="edLogic" onchange="updateNode()" style="width:100%;">
+            <select id="edLogic" onchange="updateNode()" style="width:100%;">
+            <option value="power_src">Sumber Daya Utama (PLN AC 220V / DC Supply)</option>
             <option value="reg_linear">IC Regulator Linear (7812 / 7815 / 7805)</option>
             <option value="rectifier">Penyearah AC → DC (Dioda / Bridge)</option>
             <option value="filter_cap">Kapasitor Filter / Perata Tegangan</option>
