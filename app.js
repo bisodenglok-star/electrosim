@@ -1,60 +1,73 @@
+const SVG_NS = ['http:/', '/www.w3.org', '/2000/svg'].join('');
 let currentBlock = 'psu12v';
 let faultCompIds = [];
 let tpOverrides = {};
 
 const BLOCKS = {
   psu12v: {
-    title: 'Blok Auxiliary PSU 24V -> Regulator 12V',
     components: [
-      { id: 'IN310', name: 'Elko 400V (DC Bus)', val: '310V DC', x: 70, y: 150 },
-      { id: 'T1',    name: 'Trafo SMPS EEL25', val: '24V Out', x: 210, y: 150 },
-      { id: 'D1',    name: 'Dioda Fast FR107', val: '24V Rect', x: 330, y: 110 },
-      { id: 'C1',    name: 'Elko Filter 24V', val: '1000uF/35V', x: 410, y: 165 },
-      { id: 'U1',    name: 'IC Regulator 7812', val: 'IN:24V OUT:12V', x: 540, y: 110 },
-      { id: 'FB1',   name: 'Opto PC817 + TL431', val: 'Feedback 24V', x: 310, y: 280 },
-      { id: 'GND',   name: 'Jalur Ground (0V)', val: 'Common GND', x: 540, y: 240 }
+      { id: 'IN310', name: 'Elko 400V', sub: '310V DC Bus', type: 'cap', x: 75, y: 150 },
+      { id: 'T1',    name: 'Trafo SMPS', sub: 'EEL25 24V', type: 'trafo', x: 215, y: 150 },
+      { id: 'D1',    name: 'Dioda FR107', sub: 'Penyearah 24V', type: 'diode', x: 345, y: 110 },
+      { id: 'C1',    name: 'Elko 1000uF', sub: 'Filter 24V', type: 'cap', x: 425, y: 185 },
+      { id: 'U1',    name: 'IC 7812', sub: 'Regulator 12V', type: 'ic', x: 560, y: 110 },
+      { id: 'FB1',   name: 'PC817+TL431', sub: 'Feedback 24V', type: 'ic', x: 315, y: 285 },
+      { id: 'GND',   name: 'GND (0V)', sub: 'Kaki 2 / Ground', type: 'gnd', x: 560, y: 245 }
     ],
     wires: [
-      { x1: 122, y1: 150, x2: 158, y2: 150, label: '+310V' },
-      { x1: 262, y1: 130, x2: 278, y2: 110, label: 'AC HF' },
-      { x1: 382, y1: 110, x2: 488, y2: 110, label: '+24V' },
-      { x1: 410, y1: 110, x2: 410, y2: 137, label: '' },
-      { x1: 592, y1: 110, x2: 710, y2: 110, label: 'OUT 12V' },
-      { x1: 540, y1: 138, x2: 540, y2: 212, label: 'PIN GND' },
-      { x1: 455, y1: 110, x2: 455, y2: 280, label: 'Sense 24V' },
-      { x1: 455, y1: 280, x2: 362, y2: 280, label: '' },
-      { x1: 258, y1: 280, x2: 210, y2: 280, label: 'Feedback' },
-      { x1: 210, y1: 280, x2: 210, y2: 178, label: '' }
+      { x1: 125, y1: 150, x2: 165, y2: 150, label: '+310V' },
+      { x1: 265, y1: 130, x2: 295, y2: 110, label: 'AC HF' },
+      { x1: 395, y1: 110, x2: 510, y2: 110, label: '+24V' },
+      { x1: 425, y1: 110, x2: 425, y2: 157, label: '' },
+      { x1: 610, y1: 110, x2: 725, y2: 110, label: 'OUT 12V' },
+      { x1: 560, y1: 138, x2: 560, y2: 217, label: 'GND' },
+      { x1: 475, y1: 110, x2: 475, y2: 285, label: 'Sense 24V' },
+      { x1: 475, y1: 285, x2: 365, y2: 285, label: '' },
+      { x1: 265, y1: 285, x2: 215, y2: 285, label: 'Opto FB' },
+      { x1: 215, y1: 285, x2: 215, y2: 178, label: '' }
     ],
     testPoints: [
-      { id: 'TP1', normal: '310V', x: 135, y: 105 },
-      { id: 'TP2', normal: '24.0V', x: 435, y: 85 },
-      { id: 'TP3', normal: '12.0V', x: 665, y: 85 },
-      { id: 'TP4', normal: '0.0V', x: 585, y: 185 }
+      { id: 'TP1', normal: '310V', x: 145, y: 105 },
+      { id: 'TP2', normal: '24.0V', x: 450, y: 78 },
+      { id: 'TP3', normal: '12.0V', x: 680, y: 78 },
+      { id: 'TP4', normal: '0.0V', x: 615, y: 185 }
     ]
   },
   pwm3525: {
-    title: 'Blok PWM SG3525 & Driver Trafo GDT (15V)',
     components: [
-      { id: 'VCC15', name: 'Suplai VCC 15V', val: '15V DC', x: 80, y: 140 },
-      { id: 'U2',    name: 'IC PWM SG3525', val: 'Pin 11 & 14 Out', x: 250, y: 140 },
-      { id: 'Q1',    name: 'Driver IRF9Z24/Z24', val: 'Totem Pole', x: 440, y: 140 },
-      { id: 'GDT',   name: 'Trafo Driver GDT', val: 'Gate IGBT', x: 620, y: 140 },
-      { id: 'OC',    name: 'Proteksi OC (Pin 10)', val: 'Shutdown > 0.7V', x: 250, y: 280 }
+      { id: 'VCC15', name: 'Suplai 15V', sub: 'VCC PWM', type: 'ic', x: 85, y: 140 },
+      { id: 'U2',    name: 'IC SG3525', sub: 'Pin 11 & 14', type: 'ic', x: 255, y: 140 },
+      { id: 'Q1',    name: 'Driver FET', sub: 'IRF9Z24 / Z24', type: 'ic', x: 445, y: 140 },
+      { id: 'GDT',   name: 'Trafo GDT', sub: 'Gate IGBT', type: 'trafo', x: 630, y: 140 },
+      { id: 'OC',    name: 'Proteksi OC', sub: 'Pin 10 Shutdown', type: 'diode', x: 255, y: 280 }
     ],
     wires: [
-      { x1: 132, y1: 140, x2: 198, y2: 140, label: '+15V' },
-      { x1: 302, y1: 140, x2: 388, y2: 140, label: 'PWM A/B' },
-      { x1: 492, y1: 140, x2: 568, y2: 140, label: 'Drive' },
-      { x1: 250, y1: 168, x2: 250, y2: 252, label: 'Pin 10 SD' }
+      { x1: 135, y1: 140, x2: 205, y2: 140, label: '+15V' },
+      { x1: 305, y1: 140, x2: 395, y2: 140, label: 'PWM A/B' },
+      { x1: 495, y1: 140, x2: 580, y2: 140, label: 'Drive' },
+      { x1: 255, y1: 168, x2: 255, y2: 252, label: 'Pin 10' }
     ],
     testPoints: [
-      { id: 'TP1', normal: '15.0V', x: 160, y: 115 },
-      { id: 'TP2', normal: '6.8V AC', x: 345, y: 115 },
-      { id: 'TP3', normal: '0.0V', x: 310, y: 230 }
+      { id: 'TP1', normal: '15.0V', x: 170, y: 108 },
+      { id: 'TP2', normal: '6.8V AC', x: 350, y: 108 },
+      { id: 'TP3', normal: '0.0V', x: 320, y: 225 }
     ]
   }
 };
+function el(tag, attrs) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  return node;
+}
+
+function getSymbol(type, color) {
+  if (type === 'cap') return `<line x1="-22" y1="0" x2="-4" y2="0" stroke="${color}" stroke-width="2"/><line x1="-4" y1="-11" x2="-4" y2="11" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="-11" x2="4" y2="11" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="0" x2="22" y2="0" stroke="${color}" stroke-width="2"/>`;
+  if (type === 'diode') return `<line x1="-22" y1="0" x2="22" y2="0" stroke="${color}" stroke-width="2"/><polygon points="-7,-9 -7,9 8,0" fill="#a855f7"/><line x1="8" y1="-9" x2="8" y2="9" stroke="#e9d5ff" stroke-width="2"/>`;
+  if (type === 'trafo') return `<path d="M-8,-12 Q-2,-6 -8,0 Q-2,6 -8,12 M8,-12 Q2,-6 8,0 Q2,6 8,12" fill="none" stroke="#fbbf24" stroke-width="2"/><line x1="-2" y1="-12" x2="-2" y2="12" stroke="#94a3b8" stroke-width="1.5"/><line x1="2" y1="-12" x2="2" y2="12" stroke="#94a3b8" stroke-width="1.5"/>`;
+  if (type === 'gnd') return `<line x1="0" y1="-12" x2="0" y2="0" stroke="${color}" stroke-width="2"/><line x1="-14" y1="0" x2="14" y2="0" stroke="#e2e8f0" stroke-width="2"/><line x1="-8" y1="5" x2="8" y2="5" stroke="#e2e8f0" stroke-width="2"/><line x1="-3" y1="10" x2="3" y2="10" stroke="#e2e8f0" stroke-width="2"/>`;
+  return `<rect x="-16" y="-10" width="32" height="20" rx="3" fill="none" stroke="#38bdf8" stroke-width="2"/><line x1="-22" y1="-4" x2="-16" y2="-4" stroke="#38bdf8" stroke-width="2"/><line x1="-22" y1="4" x2="-16" y2="4" stroke="#38bdf8" stroke-width="2"/><line x1="16" y1="0" x2="22" y2="0" stroke="#38bdf8" stroke-width="2"/>`;
+}
+
 function renderSchematic() {
   const block = BLOCKS[currentBlock];
   const wiresLayer = document.getElementById('wiresLayer');
@@ -63,48 +76,37 @@ function renderSchematic() {
   wiresLayer.innerHTML = ''; compsLayer.innerHTML = ''; tpLayer.innerHTML = '';
 
   block.wires.forEach(w => {
-    const line = document.createElementNS('http://w3.org', 'line');
-    line.setAttribute('x1', w.x1); line.setAttribute('y1', w.y1);
-    line.setAttribute('x2', w.x2); line.setAttribute('y2', w.y2);
-    line.setAttribute('stroke', '#38bdf8'); line.setAttribute('stroke-width', '2.5');
-    wiresLayer.appendChild(line);
-
+    wiresLayer.appendChild(el('line', { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, stroke: '#38bdf8', 'stroke-width': 2.5 }));
     if (w.label) {
-      const txt = document.createElementNS('http://w3.org', 'text');
-      txt.setAttribute('x', (w.x1 + w.x2) / 2);
-      txt.setAttribute('y', (w.y1 + w.y2) / 2 - 6);
-      txt.setAttribute('text-anchor', 'middle'); txt.setAttribute('fill', '#94a3b8');
-      txt.setAttribute('font-size', '10'); txt.textContent = w.label;
+      const txt = el('text', { x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2 - 6, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': 10 });
+      txt.textContent = w.label;
       wiresLayer.appendChild(txt);
     }
   });
 
   block.components.forEach(c => {
     const isFault = faultCompIds.includes(c.id);
-    const g = document.createElementNS('http://w3.org', 'g');
-    g.setAttribute('transform', `translate(${c.x}, ${c.y})`);
+    const g = el('g', { transform: `translate(${c.x}, ${c.y})` });
 
-    const rect = document.createElementNS('http://w3.org', 'rect');
-    rect.setAttribute('x', '-52'); rect.setAttribute('y', '-28');
-    rect.setAttribute('width', '104'); rect.setAttribute('height', '56');
-    rect.setAttribute('rx', '10');
-    rect.setAttribute('fill', isFault ? '#450a0a' : '#0f172a');
-    rect.setAttribute('stroke', isFault ? '#ef4444' : '#334155');
-    rect.setAttribute('stroke-width', isFault ? '3' : '2');
+    const rect = el('rect', {
+      x: -50, y: -32, width: 100, height: 64, rx: 10,
+      fill: isFault ? '#450a0a' : '#0f172a',
+      stroke: isFault ? '#ef4444' : '#334155',
+      'stroke-width': isFault ? 3 : 2
+    });
     if (isFault) rect.setAttribute('class', 'fault-highlight');
     g.appendChild(rect);
 
-    const title = document.createElementNS('http://w3.org', 'text');
-    title.setAttribute('x', '0'); title.setAttribute('y', '-6');
-    title.setAttribute('text-anchor', 'middle'); title.setAttribute('fill', isFault ? '#fca5a5' : '#f8fafc');
-    title.setAttribute('font-size', '10'); title.setAttribute('font-weight', 'bold');
+    const sym = el('g', { transform: 'translate(0, -12)' });
+    sym.innerHTML = getSymbol(c.type, isFault ? '#fca5a5' : '#94a3b8');
+    g.appendChild(sym);
+
+    const title = el('text', { x: 0, y: 12, 'text-anchor': 'middle', fill: isFault ? '#fca5a5' : '#f8fafc', 'font-size': 10, 'font-weight': 'bold' });
     title.textContent = c.name;
     g.appendChild(title);
 
-    const sub = document.createElementNS('http://w3.org', 'text');
-    sub.setAttribute('x', '0'); sub.setAttribute('y', '12');
-    sub.setAttribute('text-anchor', 'middle'); sub.setAttribute('fill', isFault ? '#f87171' : '#38bdf8');
-    sub.setAttribute('font-size', '9.5'); sub.textContent = isFault ? 'CEK KOMPONEN INI' : c.val;
+    const sub = el('text', { x: 0, y: 24, 'text-anchor': 'middle', fill: isFault ? '#f87171' : '#38bdf8', 'font-size': 9 });
+    sub.textContent = isFault ? 'CEK KOMPONEN INI' : c.sub;
     g.appendChild(sub);
 
     compsLayer.appendChild(g);
@@ -113,24 +115,11 @@ function renderSchematic() {
   block.testPoints.forEach(tp => {
     const measured = tpOverrides[tp.id];
     const isBad = !!measured;
-    const g = document.createElementNS('http://w3.org', 'g');
-    g.setAttribute('transform', `translate(${tp.x}, ${tp.y})`);
-
-    const badge = document.createElementNS('http://w3.org', 'rect');
-    badge.setAttribute('x', '-44'); badge.setAttribute('y', '-14');
-    badge.setAttribute('width', '88'); badge.setAttribute('height', '26');
-    badge.setAttribute('rx', '6');
-    badge.setAttribute('fill', isBad ? '#7f1d1d' : '#064e3b');
-    badge.setAttribute('stroke', isBad ? '#f87171' : '#34d399');
-    g.appendChild(badge);
-
-    const txt = document.createElementNS('http://w3.org', 'text');
-    txt.setAttribute('x', '0'); txt.setAttribute('y', '3');
-    txt.setAttribute('text-anchor', 'middle'); txt.setAttribute('fill', '#ffffff');
-    txt.setAttribute('font-size', '10'); txt.setAttribute('font-weight', 'bold');
+    const g = el('g', { transform: `translate(${tp.x}, ${tp.y})` });
+    g.appendChild(el('rect', { x: -42, y: -13, width: 84, height: 24, rx: 6, fill: isBad ? '#7f1d1d' : '#064e3b', stroke: isBad ? '#f87171' : '#34d399' }));
+    const txt = el('text', { x: 0, y: 3, 'text-anchor': 'middle', fill: '#ffffff', 'font-size': 9.5, 'font-weight': 'bold' });
     txt.textContent = `${tp.id}: ${isBad ? measured : tp.normal}`;
     g.appendChild(txt);
-
     tpLayer.appendChild(g);
   });
 }
@@ -140,9 +129,7 @@ function runDiagnosis() {
   const measured = parseFloat(document.getElementById('measuredVolt').value);
   const resEl = document.getElementById('diagnosisResult');
   const banner = document.getElementById('statusBanner');
-
-  faultCompIds = [];
-  tpOverrides = {};
+  faultCompIds = []; tpOverrides = {};
   if (isNaN(measured)) return;
 
   if (target === 12 && measured >= 18) {
@@ -150,93 +137,59 @@ function runDiagnosis() {
     document.getElementById('blockSelect').value = 'psu12v';
     faultCompIds = ['U1', 'GND'];
     tpOverrides = { TP3: measured + 'V !', TP4: 'PUTUS' };
-    banner.className = 'absolute top-3 left-3 bg-rose-950/95 border border-rose-500 text-rose-200 text-xs px-3 py-1.5 rounded-lg z-10';
+    banner.className = 'danger';
     banner.innerHTML = `ANOMALI TEGANGAN TINGGI: Output 12V melonjak jadi <b>${measured}V</b>!`;
     resEl.innerHTML = `
-      <div class="p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/60 text-rose-200">
-        <b>1. IC Regulator 7812 (U1) Short IN-OUT</b><br/>
-        <span class="text-[11px] text-slate-300">Tegangan 24V tembus langsung ke Output. Lepas IC 7812 sebelum menyalakan mesin agar IC PWM tidak ikut rusak.</span>
-      </div>
-      <div class="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/50 text-amber-200">
-        <b>2. Kaki Ground (Pin 2) 7812 Putus / Retak</b><br/>
-        <span class="text-[11px] text-slate-300">Kaki tengah (GND) mengambang membuat tegangan referensi hilang sehingga output naik menyamai input (24V).</span>
-      </div>
-      <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300">
-        <b>Urutan Cek Multitester:</b><br/>
-        - Ukur <b>TP4 (Kaki tengah 7812)</b> ke GND utama: harus 0.0 Ohm.<br/>
-        - Cek mode dioda Pin 1 (IN) dan Pin 3 (OUT) 7812: jika bunyi buzzer berarti short.
-      </div>`;
+      <div class="res-box res-danger"><b>1. IC Regulator 7812 (U1) Short IN-OUT</b><br/>Tegangan 24V langsung tembus ke kaki Output tanpa diturunkan. Lepas IC 7812 dulu agar IC PWM SG3525 aman.</div>
+      <div class="res-box res-warn"><b>2. Kaki Ground (Pin 2) 7812 Putus / Retak</b><br/>Jika kaki tengah (GND) mengambang, referensi 0V hilang sehingga output naik menyamai input (24V).</div>
+      <div class="res-box"><b>Urutan Cek Multitester:</b><br/>- Ukur TP4 (kaki tengah 7812) ke GND utama: harus 0.0 Ohm.<br/>- Cek mode dioda Pin 1 (IN) dan Pin 3 (OUT) 7812.</div>`;
   } else if (target === 24 && measured >= 28) {
     currentBlock = 'psu12v';
     faultCompIds = ['FB1', 'C1'];
     tpOverrides = { TP2: measured + 'V !', TP3: 'OVERVOLT' };
-    banner.className = 'absolute top-3 left-3 bg-rose-950/95 border border-rose-500 text-rose-200 text-xs px-3 py-1.5 rounded-lg z-10';
+    banner.className = 'danger';
     banner.innerHTML = `SMPS OVER-VOLTAGE: Jalur 24V naik ke <b>${measured}V</b>!`;
     resEl.innerHTML = `
-      <div class="p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/60 text-rose-200">
-        <b>1. Feedback Optocoupler PC817 / TL431 Putus</b><br/>
-        <span class="text-[11px] text-slate-300">IC SMPS tidak menerima laporan tegangan 24V sehingga duty cycle terus digenjot maksimal.</span>
-      </div>
-      <div class="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/50 text-amber-200">
-        <b>2. Resistor Pembagi ke Kaki Ref TL431 Melar</b><br/>
-        <span class="text-[11px] text-slate-300">Cek resistor SMD pada jalur sense 24V menuju kaki 1 TL431.</span>
-      </div>`;
+      <div class="res-box res-danger"><b>1. Optocoupler PC817 / TL431 Putus</b><br/>IC SMPS tidak menerima umpan balik 24V sehingga duty cycle terus digenjot maksimal.</div>
+      <div class="res-box res-warn"><b>2. Resistor Sense ke Kaki Ref TL431 Melar</b><br/>Cek resistor pembagi tegangan pada jalur 24V menuju kaki 1 TL431.</div>`;
   } else if (measured <= 1) {
     faultCompIds = ['IN310', 'D1', 'U1'];
     tpOverrides = { TP2: '0.0V', TP3: '0.0V' };
-    banner.className = 'absolute top-3 left-3 bg-rose-950/95 border border-rose-500 text-rose-200 text-xs px-3 py-1.5 rounded-lg z-10';
+    banner.className = 'danger';
     banner.innerHTML = `TEGANGAN HILANG (0V) pada jalur ${target}V!`;
     resEl.innerHTML = `
-      <div class="p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/60 text-rose-200">
-        <b>1. Beban Konslet (Short Circuit)</b><br/>
-        <span class="text-[11px] text-slate-300">Cek resistansi jalur ${target}V ke GND. Sering disebabkan IC PWM SG3525, driver, atau kipas 24V yang short.</span>
-      </div>
-      <div class="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/50 text-amber-200">
-        <b>2. Resistor Startup / IC SMPS Mati</b><br/>
-        <span class="text-[11px] text-slate-300">Pastikan TP1 (310V DC) masuk ke trafo SMPS dan resistor startup tidak putus.</span>
-      </div>`;
+      <div class="res-box res-danger"><b>1. Jalur Beban Konslet (Short)</b><br/>Cek resistansi jalur ${target}V ke GND (sering IC PWM SG3525, driver FET, atau kipas 24V short).</div>
+      <div class="res-box res-warn"><b>2. Resistor Startup / IC SMPS Mati</b><br/>Pastikan TP1 (310V DC) masuk ke trafo SMPS dan resistor startup tidak putus.</div>`;
   } else if (measured < target - 1.5) {
     faultCompIds = ['C1', 'D1'];
     tpOverrides = { TP2: measured + 'V DROP', TP3: measured + 'V DROP' };
-    banner.className = 'absolute top-3 left-3 bg-amber-950/95 border border-amber-500 text-amber-200 text-xs px-3 py-1.5 rounded-lg z-10';
+    banner.className = 'warn';
     banner.innerHTML = `TEGANGAN DROP: Target ${target}V hanya terbaca <b>${measured}V</b>!`;
     resEl.innerHTML = `
-      <div class="p-2.5 rounded-lg bg-amber-950/60 border border-amber-500/60 text-amber-200">
-        <b>1. Elko Filter 24V / 12V Kering (ESR Tinggi)</b><br/>
-        <span class="text-[11px] text-slate-300">Kapasitor filter kehilangan kapasitas sehingga tegangan jatuh saat dibebani kipas atau relai.</span>
-      </div>
-      <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300">
-        <b>2. Beban Berlebih (Overload)</b><br/>
-        <span class="text-[11px]">Lepas soket kipas 24V atau suplai ke board PWM untuk melihat apakah tegangan kembali naik ke ${target}V.</span>
-      </div>`;
+      <div class="res-box res-warn"><b>1. Elko Filter 24V / 12V Kering (ESR Tinggi)</b><br/>Kapasitas elko turun sehingga tegangan langsung jatuh saat dibebani kipas atau relai.</div>
+      <div class="res-box"><b>2. Beban Berlebih (Overload)</b><br/>Lepas soket kipas 24V atau suplai ke board PWM untuk cek apakah tegangan kembali normal.</div>`;
   } else {
     resetDiagnosis();
     return;
   }
-
   renderSchematic();
 }
 
 function resetDiagnosis() {
-  faultCompIds = [];
-  tpOverrides = {};
+  faultCompIds = []; tpOverrides = {};
   const banner = document.getElementById('statusBanner');
-  banner.className = 'absolute top-3 left-3 bg-emerald-950/90 border border-emerald-500/50 text-emerald-300 text-xs px-3 py-1.5 rounded-lg z-10';
+  banner.className = '';
   banner.innerHTML = 'Kondisi Rangkaian: NORMAL';
   renderSchematic();
 }
 
-function loadWelderBlock(key) {
-  currentBlock = key;
-  resetDiagnosis();
-}
+function loadWelderBlock(key) { currentBlock = key; resetDiagnosis(); }
 
 function loadBgImage(e) {
-  const file = e.target.files[0];
-  if (!file) return;
+  const file = e.target.files[0]; if (!file) return;
   const img = document.getElementById('bgSchematicImg');
   img.src = URL.createObjectURL(file);
-  img.classList.remove('hidden');
+  img.style.display = 'block';
 }
 
 renderSchematic();
