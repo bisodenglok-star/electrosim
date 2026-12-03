@@ -3,153 +3,124 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ElectroSim Welder Pro — Skema Baku & Editor</title>
+  <title>ElectroSim Welder — IN/OUT Circuit Simulator</title>
   <meta name="theme-color" content="#090d16" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
     body { background: #090d16; color: #e2e8f0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-    header { height: 54px; background: #0f172a; border-bottom: 1px solid #1e293b; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    header { height: 52px; background: #0f172a; border-bottom: 1px solid #1e293b; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .brand { display: flex; align-items: center; gap: 8px; }
     .logo { width: 30px; height: 30px; border-radius: 8px; background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.4); color: #fbbf24; display: flex; align-items: center; justify-content: center; font-weight: bold; }
-    .brand h1 { font-size: 13px; color: #fff; }
+    .brand h1 { font-size: 13.5px; color: #fff; }
     .brand span { font-size: 10px; color: #38bdf8; display: block; }
-    .toolbar { display: flex; align-items: center; gap: 5px; overflow-x: auto; }
-    select, input[type="number"], input[type="text"], .btn { background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 7px; padding: 5px 9px; font-size: 11px; outline: none; }
+    .toolbar { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
+    select, input[type="number"], input[type="text"], .btn { background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 7px; padding: 6px 10px; font-size: 11.5px; outline: none; }
     .btn { cursor: pointer; white-space: nowrap; }
-    .btn:hover { background: #334155; }
     .btn-active { background: #0284c7 !important; border-color: #38bdf8 !important; color: #fff !important; }
-    .btn-amber { background: #d97706; border-color: #f59e0b; color: #fff; font-weight: bold; width: 100%; padding: 8px; margin-top: 6px; }
     .workspace { flex: 1; display: flex; overflow: hidden; }
-    .canvas-area {
-      flex: 1; position: relative; overflow: hidden; touch-action: none;
-      background-size: 24px 24px;
-      background-image: linear-gradient(to right, rgba(56,189,248,0.07) 1px, transparent 1px),
-                        linear-gradient(to bottom, rgba(56,189,248,0.07) 1px, transparent 1px);
-    }
-    #statusBanner { position: absolute; top: 10px; left: 10px; background: rgba(6,78,59,0.92); border: 1px solid #10b981; color: #6ee7b7; font-size: 11px; padding: 5px 10px; border-radius: 7px; z-index: 10; }
-    #statusBanner.danger { background: rgba(127,29,29,0.95); border-color: #ef4444; color: #fecaca; }
-    #statusBanner.warn { background: rgba(120,53,15,0.95); border-color: #f59e0b; color: #fde68a; }
-    #editToolbar { display: none; position: absolute; bottom: 10px; left: 10px; right: 10px; background: rgba(15,23,42,0.95); border: 1px solid #38bdf8; border-radius: 10px; padding: 8px; gap: 6px; flex-wrap: wrap; align-items: center; z-index: 15; }
+    .canvas-area { flex: 1; position: relative; overflow: hidden; touch-action: none; background-size: 24px 24px; background-image: linear-gradient(to right, rgba(56,189,248,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.08) 1px, transparent 1px); }
     svg { width: 100%; height: 100%; display: block; }
-    .sidebar { width: 315px; background: #0f172a; border-left: 1px solid #1e293b; padding: 10px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
-    .card { background: #020617; border: 1px solid #1e293b; border-radius: 9px; padding: 10px; }
-    .card-title { font-size: 10.5px; font-weight: bold; text-transform: uppercase; color: #fbbf24; margin-bottom: 6px; letter-spacing: 0.5px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .sidebar { width: 325px; background: #0f172a; border-left: 1px solid #1e293b; padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+    .card { background: #020617; border: 1px solid #1e293b; border-radius: 10px; padding: 11px; }
+    .card-title { font-size: 10.5px; font-weight: bold; text-transform: uppercase; color: #38bdf8; margin-bottom: 8px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     label { font-size: 10px; color: #94a3b8; display: block; margin-bottom: 3px; }
-    #diagnosisResult { display: flex; flex-direction: column; gap: 7px; font-size: 11.5px; line-height: 1.4; }
-    .res-box { padding: 9px; border-radius: 8px; border: 1px solid #334155; background: #020617; }
-    .res-danger { border-color: #ef4444; background: rgba(127,29,29,0.35); color: #fecaca; }
-    .res-warn { border-color: #f59e0b; background: rgba(120,53,15,0.35); color: #fde68a; }
-    @keyframes pulse-fault {
-      0%, 100% { stroke: #ef4444; filter: drop-shadow(0 0 6px #ef4444); }
-      50% { stroke: #fca5a5; filter: drop-shadow(0 0 14px #dc2626); }
-    }
+    .io-box { background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 8px; }
+    .res-box { padding: 10px; border-radius: 8px; border: 1px solid #334155; background: #020617; font-size: 12px; line-height: 1.45; }
+    .res-danger { border-color: #ef4444; background: rgba(127,29,29,0.4); color: #fecaca; }
+    .res-warn { border-color: #f59e0b; background: rgba(120,53,15,0.4); color: #fde68a; }
+    .res-ok { border-color: #10b981; background: rgba(6,78,59,0.35); color: #a7f3d0; }
+    #editToolbar { display: none; position: absolute; bottom: 10px; left: 10px; right: 10px; background: rgba(15,23,42,0.95); border: 1px solid #38bdf8; border-radius: 10px; padding: 8px; gap: 6px; flex-wrap: wrap; align-items: center; z-index: 15; }
+    @keyframes pulse-fault { 0%, 100% { stroke: #ef4444; filter: drop-shadow(0 0 6px #ef4444); } 50% { stroke: #fca5a5; filter: drop-shadow(0 0 14px #dc2626); } }
     .fault-highlight { animation: pulse-fault 1s infinite; }
-    @media (max-width: 720px) {
-      .workspace { flex-direction: column; }
-      .sidebar { width: 100%; height: 48%; border-left: none; border-top: 1px solid #1e293b; }
-    }
+    @media (max-width: 720px) { .workspace { flex-direction: column; } .sidebar { width: 100%; height: 48%; border-left: none; border-top: 1px solid #1e293b; } }
   </style>
 </head>
 <body>
-
   <header>
     <div class="brand">
       <div class="logo">⚡</div>
       <div>
         <h1>ElectroSim Welder</h1>
-        <span>Skema Baku Inverter MOSFET</span>
+        <span>Simulasi Tegangan IN → OUT Per Komponen</span>
       </div>
     </div>
 
     <div class="toolbar">
       <select id="blockSelect" onchange="loadWelderBlock(this.value)">
-        <option value="psu">1. Soft-Start & PSU 24V→7812</option>
-        <option value="module">2. Module Unit (CA3140 & OC)</option>
-        <option value="driver">3. Driver 8050/8550 & IRF9Z24</option>
-        <option value="final">4. Blok Final MOSFET & GDT</option>
+        <option value="psu">1. Power Supply (220V → 310V → 24V → 12V)</option>
+        <option value="module">2. Module Unit (12V → CA3140 → PWM)</option>
+        <option value="driver">3. Driver (PWM → 8050/8550 → IRF9Z24 → GDT)</option>
+        <option value="final">4. Final MOSFET (GDT → 12x K2611 → Out 65V)</option>
       </select>
 
-      <button id="btnEditMode" class="btn" onclick="toggleEditMode()">✏️ Edit Skema</button>
+      <button id="btnEditMode" class="btn" onclick="toggleEditMode()">✏️ Edit</button>
       <button class="btn" onclick="exportJSON()">💾 Simpan</button>
       <label class="btn" style="margin:0;">📂 Muat<input type="file" accept=".json" style="display:none" onchange="importJSON(event)" /></label>
-      <button class="btn" onclick="resetToDefault()">🔄 Baku</button>
+      <button class="btn" onclick="resetAll()">🔄 Reset</button>
     </div>
   </header>
 
   <div class="workspace">
     <main class="canvas-area">
-      <div id="statusBanner">✅ Kondisi Rangkaian: NORMAL</div>
-
-      <svg id="schematicSvg" viewBox="0 0 780 360">
+      <svg id="schematicSvg" viewBox="0 0 820 340" preserveAspectRatio="xMidYMid meet">
         <g id="wiresLayer"></g>
         <g id="componentsLayer"></g>
-        <g id="tpLayer"></g>
       </svg>
 
-      <!-- TOOLBAR EDIT SKEMA (MUNCUL SAAT KLIK EDIT SKEMA) -->
       <div id="editToolbar">
-        <span style="font-size:11px; color:#38bdf8; font-weight:bold;">Mode Edit:</span>
         <button class="btn" onclick="addNewComp('ic')">+ IC/Blok</button>
         <button class="btn" onclick="addNewComp('cap')">+ Elko</button>
         <button class="btn" onclick="addNewComp('diode')">+ Dioda</button>
         <button class="btn" onclick="addNewComp('trafo')">+ Trafo</button>
-        <button class="btn" onclick="addNewTP()">+ Test Point</button>
-        <button id="btnWireMode" class="btn" onclick="toggleWireMode()">➖ Tarik Garis</button>
-        <span style="font-size:10px; color:#94a3b8;">(Geser kotak di kanvas, klik kotak untuk ubah nama/nilai)</span>
+        <button id="btnWireMode" class="btn" onclick="toggleWireMode()">➖ Sambung Garis</button>
+        <button class="btn" onclick="clearLastWire()">↩️ Hapus Garis</button>
       </div>
     </main>
 
     <aside class="sidebar">
-      <!-- PANEL EDIT KOMPONEN TERPILIH (MUNCUL SAAT MODE EDIT) -->
-      <div id="editInspector" class="card" style="display:none; border-color:#38bdf8;">
-        <div class="card-title" style="color:#38bdf8;">✏️ Edit Komponen Terpilih</div>
-        <div class="grid-2">
-          <div>
-            <label>Kode / Nama</label>
-            <input id="edName" type="text" oninput="updateCompEdit()" style="width:100%;" />
-          </div>
-          <div>
-            <label>Nilai / Keterangan</label>
-            <input id="edSub" type="text" oninput="updateCompEdit()" style="width:100%;" />
-          </div>
-        </div>
-        <div style="display:flex; gap:6px; margin-top:8px;">
-          <button class="btn" style="flex:1; background:#7f1d1d; border-color:#ef4444;" onclick="deleteSelectedComp()">🗑️ Hapus Komponen</button>
-          <button class="btn" onclick="clearLastWire()">↩️ Hapus Garis Terakhir</button>
-        </div>
-      </div>
+      <div id="compPanel" class="card">
+        <div class="card-title" id="compTitle">⚡ Pilih Komponen di Kanvas</div>
+        <div id="compSub" style="font-size:11px; color:#94a3b8; margin-bottom:10px;">Ketuk salah satu komponen di skema untuk melihat & menguji tegangan IN dan OUT-nya.</div>
 
-      <!-- PANEL DIAGNOSA -->
-      <div class="card">
-        <div class="card-title">🔍 Simulasi Ukur Tegangan & Gejala</div>
-        <div class="grid-2">
-          <div>
-            <label>Titik Ukur / Target</label>
-            <select id="targetVolt" style="width:100%;">
-              <option value="12">12.0 VDC (Out 7812)</option>
-              <option value="24">24.0 VDC (Out SMPS)</option>
-              <option value="310">310 VDC (DC Bus)</option>
-              <option value="oc">Lampu OC Nyala (Pin 10)</option>
-              <option value="gate">Sinyal Gate Final (AC)</option>
-            </select>
+        <div id="ioControls" style="display:none;">
+          <div class="grid-2" style="margin-bottom:8px;">
+            <div class="io-box">
+              <label>IN (Tegangan Masuk)</label>
+              <div style="display:flex; align-items:center; gap:4px;">
+                <input id="inMeasured" type="number" step="0.5" oninput="simulateFromComponent()" style="width:100%; font-weight:bold; color:#38bdf8;" />
+                <span style="font-size:11px; color:#94a3b8;">V</span>
+              </div>
+              <div id="inNormalHint" style="font-size:9.5px; color:#64748b; margin-top:3px;">Normal: -</div>
+            </div>
+
+            <div class="io-box">
+              <label>OUT (Tegangan Keluar)</label>
+              <div style="display:flex; align-items:center; gap:4px;">
+                <input id="outMeasured" type="number" step="0.5" oninput="simulateFromComponent()" style="width:100%; font-weight:bold; color:#fbbf24;" />
+                <span style="font-size:11px; color:#94a3b8;">V</span>
+              </div>
+              <div id="outNormalHint" style="font-size:9.5px; color:#64748b; margin-top:3px;">Normal: -</div>
+            </div>
           </div>
-          <div>
-            <label>Terukur di Tester (Volt)</label>
-            <input id="measuredVolt" type="number" value="24" step="0.5" style="width:100%; border-color:#ef4444; color:#fca5a5; font-weight:bold;" />
+
+          <div id="editFields" style="display:none; border-top:1px solid #1e293b; padding-top:8px; margin-top:8px;">
+            <div class="grid-2">
+              <div><label>Nama Komponen</label><input id="edName" type="text" oninput="updateMeta()" style="width:100%;" /></div>
+              <div><label>Keterangan / Nilai</label><input id="edSub" type="text" oninput="updateMeta()" style="width:100%;" /></div>
+            </div>
+            <div class="grid-2" style="margin-top:6px;">
+              <div><label>IN Baku (Volt)</label><input id="edInNorm" type="number" step="0.5" oninput="updateMeta()" style="width:100%;" /></div>
+              <div><label>OUT Baku (Volt)</label><input id="edOutNorm" type="number" step="0.5" oninput="updateMeta()" style="width:100%;" /></div>
+            </div>
+            <button class="btn" style="width:100%; margin-top:8px; background:#7f1d1d; border-color:#ef4444;" onclick="deleteSelectedComp()">🗑️ Hapus Komponen Ini</button>
           </div>
         </div>
-        <button class="btn btn-amber" onclick="runDiagnosis()">⚡ Analisa & Simulasikan Salahnya</button>
       </div>
 
       <div style="flex:1; display:flex; flex-direction:column;">
-        <div class="card-title" style="color:#38bdf8;">📋 Hasil Diagnosa & Tersangka</div>
-        <div id="diagnosisResult">
-          <div class="res-box" style="color:#94a3b8;">
-            Pilih blok skema di atas, isi hasil ukur multitester, lalu tekan <b>Analisa & Simulasikan Salahnya</b>.<br/><br/>
-            Klik <b>✏️ Edit Skema</b> kapan saja jika ingin menambah komponen, menggeser posisi, atau mengubah nilai sesuai mesin yang sedang diservis.
-          </div>
-        </div>
+        <div class="card-title" style="color:#fbbf24;">📋 Analisa Jalur & Kerusakan</div>
+        <div id="diagBox" class="res-box res-ok">Semua tegangan <b>IN → OUT</b> sesuai standar baku.</div>
       </div>
     </aside>
   </div>
