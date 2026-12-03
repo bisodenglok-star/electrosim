@@ -194,11 +194,24 @@ function render() {
 
     g.onpointerdown = (e) => {
       e.stopPropagation();
-      if (wireMode) {
-        if (!wireStart) wireStart = n.id;
-        else if (wireStart !== n.id) { wires.push({ from: wireStart, to: n.id }); wireStart = null; toggleWireMode(); saveState(); render(); }
-        return;
-      }
+         if (wireMode) {
+     if (!wireStart) wireStart = n.id;
+     else if (wireStart !== n.id) {
+       const src = nodes.find(x => x.id === wireStart);
+       if (src) {
+         n.inNorm = src.outNorm;
+         n.inReal = src.outReal;
+         if (['filter_cap', 'res_series', 'pass_wire'].includes(n.logic)) {
+           n.outNorm = src.outNorm;
+           n.outReal = src.outReal;
+         }
+       }
+       wires.push({ from: wireStart, to: n.id });
+       wireStart = null; toggleWireMode(); saveState(); selectNode(n.id);
+     }
+     return;
+   }
+
       selectNode(n.id);
       dragging = { id: n.id, ox: e.clientX, oy: e.clientY, sx: n.x, sy: n.y };
     };
