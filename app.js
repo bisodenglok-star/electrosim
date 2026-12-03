@@ -1,66 +1,33 @@
 const SVG_NS = ['http:/', '/www.w3.org', '/2000/svg'].join('');
-let currentBlock = 'psu';
-let selectedId = 'U7812';
-let editMode = false;
-let wireMode = false;
-let wireStart = null;
-let dragging = null;
+let currentBlock = 'softstart';
+let selectedId = 'NTC1';
+let editMode = false, wireMode = false, wireStart = null, dragging = null;
 
 const DEFAULT_BLOCKS = {
-  psu: {
+  softstart: {
     components: [
-      { id: 'SS1', name: 'Soft-Start', sub: 'NTC + Relay 24V', funcType: 'switch_ac', type: 'ic', x: 80, y: 165, inNorm: 220, outNorm: 220, inVal: 220, outVal: 220 },
-      { id: 'C400', name: 'Bridge + Elko 400V', sub: 'Penyearah DC Bus', funcType: 'rectifier_hv', type: 'cap', x: 245, y: 165, inNorm: 220, outNorm: 310, inVal: 220, outVal: 310 },
-      { id: 'SMPS', name: 'SMPS 200x25', sub: '8050 + 270K/2 + Z9V1', funcType: 'smps_24v', type: 'trafo', x: 425, y: 165, inNorm: 310, outNorm: 24, inVal: 310, outVal: 24 },
-      { id: 'C24', name: 'Elko 1000uF/50V', sub: 'Filter Jalur 24V', funcType: 'filter_cap', type: 'cap', x: 590, y: 165, inNorm: 24, outNorm: 24, inVal: 24, outVal: 24 },
-      { id: 'U7812', name: 'IC Regulator 7812', sub: 'Suplai Module Unit', funcType: 'reg_linear', type: 'ic', x: 745, y: 165, inNorm: 24, outNorm: 12, inVal: 24, outVal: 12 }
+      { id: 'AC220', name: 'AC 220V + Cap', sub: 'Input PLN + Filter', funcType: 'ac_in', type: 'trafo', x: 75, y: 120, inNorm: 220, outNorm: 220, inVal: 220, outVal: 220 },
+      { id: 'TRIG', name: 'Dioda + R 18K', sub: 'Penyearah Trigger (301)', funcType: 'trig_rc', type: 'diode', x: 75, y: 255, inNorm: 220, outNorm: 15, inVal: 220, outVal: 15 },
+      { id: 'NTC1', name: 'Termistor NTC', sub: 'Penahan Arus Awal', funcType: 'ntc_res', type: 'ic', x: 255, y: 120, inNorm: 220, outNorm: 215, inVal: 220, outVal: 215 },
+      { id: 'DELAY', name: 'R Seri + C 401', sub: 'Timer Penunda Soft-Start', funcType: 'timer_rc', type: 'cap', x: 255, y: 255, inNorm: 15, outNorm: 12, inVal: 15, outVal: 12 },
+      { id: 'BRIDGE', name: 'Dioda Bridge', sub: 'Penyearah Utama AC-DC', funcType: 'rectifier_hv', type: 'diode', x: 445, y: 120, inNorm: 215, outNorm: 310, inVal: 215, outVal: 310 },
+      { id: 'FET_SS', name: 'MOSFET + Dioda', sub: 'Sakelar Bypass NTC', funcType: 'fet_bypass', type: 'ic', x: 445, y: 255, inNorm: 12, outNorm: 310, inVal: 12, outVal: 310 },
+      { id: 'DCBUS', name: 'Elko DC Bus', sub: 'Output +310V ke PSU', funcType: 'filter_cap', type: 'cap', x: 645, y: 185, inNorm: 310, outNorm: 310, inVal: 310, outVal: 310 }
     ],
     wires: [
-      { from: 'SS1', to: 'C400' },
-      { from: 'C400', to: 'SMPS' },
-      { from: 'SMPS', to: 'C24' },
-      { from: 'C24', to: 'U7812' }
-    ]
-  },
-  module: {
-    components: [
-      { id: 'VCC12', name: 'Pin 1-2 Module', sub: 'Suplai +12V Masuk', funcType: 'bus_line', type: 'ic', x: 95, y: 165, inNorm: 12, outNorm: 12, inVal: 12, outVal: 12 },
-      { id: 'CA3140', name: 'IC CA3140', sub: 'Op-Amp Current Control', funcType: 'opamp_ctrl', type: 'ic', x: 285, y: 165, inNorm: 12, outNorm: 4.5, inVal: 12, outVal: 4.5 },
-      { id: 'PWM', name: 'IC 4017 / PWM', sub: 'Osilator Pulsa', funcType: 'pwm_gen', type: 'ic', x: 485, y: 165, inNorm: 12, outNorm: 5.8, inVal: 12, outVal: 5.8 },
-      { id: 'SCR', name: 'SCR MCR100-6', sub: 'Proteksi Temp & OVL', funcType: 'scr_latch', type: 'diode', x: 685, y: 165, inNorm: 0, outNorm: 0, inVal: 0, outVal: 0 }
-    ],
-    wires: [
-      { from: 'VCC12', to: 'CA3140' },
-      { from: 'CA3140', to: 'PWM' },
-      { from: 'PWM', to: 'SCR' }
-    ]
-  },
-  driver: {
-    components: [
-      { id: 'TP8050', name: '8050 / 8550', sub: 'Totem Pole + R 55R', funcType: 'totem_pole', type: 'ic', x: 120, y: 165, inNorm: 5.8, outNorm: 11.2, inVal: 5.8, outVal: 11.2 },
-      { id: 'FET_DRV', name: 'IRF9Z24 & IRFZ24', sub: '4x MOSFET Driver', funcType: 'fet_driver', type: 'ic', x: 380, y: 165, inNorm: 11.2, outNorm: 12, inVal: 11.2, outVal: 12 },
-      { id: 'RC_GDT', name: 'R 2R4 + C 1uF', sub: 'Kopling Primer GDT', funcType: 'rc_coupling', type: 'cap', x: 640, y: 165, inNorm: 12, outNorm: 12, inVal: 12, outVal: 12 }
-    ],
-    wires: [
-      { from: 'TP8050', to: 'FET_DRV' },
-      { from: 'FET_DRV', to: 'RC_GDT' }
-    ]
-  },
-  final: {
-    components: [
-      { id: 'GDT', name: 'Trafo GDT', sub: '15x15x10 (4 Output)', funcType: 'gdt_trafo', type: 'trafo', x: 110, y: 165, inNorm: 12, outNorm: 14.5, inVal: 12, outVal: 14.5 },
-      { id: 'GATE_BLOK', name: 'R 10R + 4148 + Z15V', sub: 'Blok Gate 12x Final', funcType: 'gate_clamp', type: 'diode', x: 380, y: 165, inNorm: 14.5, outNorm: 14.5, inVal: 14.5, outVal: 14.5 },
-      { id: 'MOS_FINAL', name: '12x K2611 / IRF840', sub: 'Full-Bridge + Dioda Out', funcType: 'final_bridge', type: 'ic', x: 650, y: 165, inNorm: 310, outNorm: 65, inVal: 310, outVal: 65 }
-    ],
-    wires: [
-      { from: 'GDT', to: 'GATE_BLOK' },
-      { from: 'GATE_BLOK', to: 'MOS_FINAL' }
+      { from: 'AC220', to: 'NTC1' },
+      { from: 'AC220', to: 'TRIG' },
+      { from: 'TRIG', to: 'DELAY' },
+      { from: 'NTC1', to: 'BRIDGE' },
+      { from: 'DELAY', to: 'FET_SS' },
+      { from: 'BRIDGE', to: 'DCBUS' },
+      { from: 'FET_SS', to: 'DCBUS' }
     ]
   }
 };
 
-let BLOCKS = JSON.parse(localStorage.getItem('welder_logic_v2')) || JSON.parse(JSON.stringify(DEFAULT_BLOCKS));
-function saveLocal() { localStorage.setItem('welder_logic_v2', JSON.stringify(BLOCKS)); }
+let BLOCKS = JSON.parse(localStorage.getItem('welder_ss_detail')) || JSON.parse(JSON.stringify(DEFAULT_BLOCKS));
+function saveLocal() { localStorage.setItem('welder_ss_detail', JSON.stringify(BLOCKS)); }
 
 function el(tag, attrs) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -70,32 +37,31 @@ function el(tag, attrs) {
 
 function analyzeComponentLogic(c) {
   const vin = c.inVal, vout = c.outVal, target = c.outNorm;
-  const tol = Math.max(1.0, target * 0.12);
+  const tol = Math.max(1.2, target * 0.12);
 
-  if (c.funcType === 'reg_linear') {
-    if (vin < target + 2.0 && vout < target - 1.0)
-      return { status: 'WARN', title: 'Dropout Voltage (Suplai IN Kurang)', reason: `IN real cuma ${vin}V (butuh min ${(target + 2.5).toFixed(1)}V), jadi OUT ikut turun ke ${vout}V. Cek blok 24V sebelumnya.` };
-    if (Math.abs(vout - vin) <= 1.5 && vin > target + 3)
-      return { status: 'DANGER', title: 'Regulator Bypass / Floating GND', reason: `OUT (${vout}V) sama dengan IN (${vin}V)! Penyebab: 1) Pin 1-3 IC 7812 SHORT, atau 2) Pin 2 (GND) retak/putus sehingga referensi 0V hilang.` };
-    if (vin >= target + 2.5 && vout <= 1.0)
-      return { status: 'DANGER', title: 'Output Putus / Beban Short', reason: `IN sehat (${vin}V) tapi OUT ${vout}V. Cek IC 7812 putus atau jalur +12V di Module Unit short ke GND.` };
+  if (c.funcType === 'ntc_res') {
+    if (vin >= 180 && vout <= 10)
+      return { status: 'DANGER', title: 'Termistor NTC Putus / Meledak!', reason: `AC masuk ${vin}V tapi keluar ${vout}V. NTC putus (sering akibat komponen short di blok Power Supply/Final).` };
+    if (vin >= 180 && vout < 190)
+      return { status: 'WARN', title: 'NTC Panas / Bypass Belum Aktif', reason: `Tegangan turun ke ${vout}V karena arus masih tertahan NTC—MOSFET bypass belum menutup.` };
   }
-  if (c.funcType === 'rectifier_hv' && vin >= 180 && vout < vin * 1.15)
-    return { status: 'WARN', title: 'Elko 400V Kering / Bridge Pincang', reason: `${vin}V AC seharusnya jadi ~${(vin * 1.41).toFixed(0)}V DC. Terukur ${vout}V berarti elko 400V kering atau 1 dioda bridge putus.` };
-  if (c.funcType === 'smps_24v') {
-    if (vin >= 250 && vout > target + 3.5)
-      return { status: 'DANGER', title: 'Feedback SMPS Putus (Open-Loop)', reason: `Zener 9V1 atau R 500R putus sehingga transistor 8050 bekerja maksimal dan OUT melonjak ke ${vout}V.` };
-    if (vin >= 250 && vout <= 1.5)
-      return { status: 'DANGER', title: 'SMPS Gagal Start / Beban Short', reason: `Cek 2x resistor startup 270K/2 putus, transistor 8050 mati, atau beban 24V short.` };
+  if (c.funcType === 'trig_rc' || c.funcType === 'timer_rc') {
+    if (vout < 8)
+      return { status: 'DANGER', title: 'Jalur Pemicu Soft-Start Mati (R 18K / C 401)', reason: `Tegangan pemicu cuma ${vout}V (normal ${target}V). Cek resistor 18K putus, dioda bocor, atau C 401 short ke GND.` };
   }
-  if (c.funcType === 'scr_latch' && (vout > 0.7 || vin > 0.7))
-    return { status: 'DANGER', title: 'SCR MCR100-6 Mengunci (OC Nyala)', reason: `Tegangan pemicu > 0.7V. Cek Termo Switch (Temp Protect) atau bridge Over Load (100R/50R).` };
-  if (c.funcType === 'gate_clamp' && vout > 18.5)
-    return { status: 'DANGER', title: 'Over-Voltage Gate Final!', reason: `Terukur ${vout}V (>18V). Zener 15V/18V putus—bahaya MOSFET K2611/IRF840 langsung jebol!` };
-
-  if (vout > target + tol) return { status: 'DANGER', title: `OUT Berlebih (${vout}V > ${target}V)`, reason: `Dengan IN ${vin}V, komponen gagal membatasi tegangan ke ${target}V.` };
-  if (vout < target - tol) return { status: 'WARN', title: `OUT Drop/Hilang (${vout}V < ${target}V)`, reason: `Dengan IN ${vin}V, terjadi penurunan tegangan dari target ${target}V.` };
-  return { status: 'OK', title: 'Fungsi Komponen Normal', reason: `IN (${vin}V) -> OUT (${vout}V) sesuai spesifikasi (${target}V).` };
+  if (c.funcType === 'fet_bypass') {
+    if (vin >= 10 && vout < 280)
+      return { status: 'DANGER', title: 'MOSFET / Relay Bypass Gagal Menutup', reason: `Sinyal Gate masuk (${vin}V), tetapi jalur utama tidak terhubung penuh (${vout}V). MOSFET bypass putus.` };
+  }
+  if (c.funcType === 'rectifier_hv') {
+    if (vin >= 180 && vout < vin * 1.15)
+      return { status: 'WARN', title: 'Dioda Bridge Pincang / Beban Berat', reason: `${vin}V AC seharusnya menjadi ~${(vin * 1.41).toFixed(0)}V DC. Terukur ${vout}V berarti 1 dioda bridge putus atau elko utama kering.` };
+    if (vin >= 180 && vout <= 5)
+      return { status: 'DANGER', title: 'Dioda Bridge Putus / Jalur 310V Short', reason: `AC ${vin}V masuk tapi DC keluar ${vout}V. Cek Dioda Bridge dengan mode dioda.` };
+  }
+  if (vout > target + tol) return { status: 'DANGER', title: `OUT Berlebih (${vout}V > ${target}V)`, reason: `Tegangan keluar melebihi spesifikasi (${target}V).` };
+  if (vout < target - tol) return { status: 'WARN', title: `OUT Drop / Hilang (${vout}V < ${target}V)`, reason: `Tegangan keluar turun di bawah standar (${target}V).` };
+  return { status: 'OK', title: 'Fungsi Komponen Normal', reason: `IN (${vin}V) -> OUT (${vout}V) bekerja sesuai skema Soft-Start.` };
 }
 function getSymbol(type, color) {
   if (type === 'cap') return `<line x1="-22" y1="0" x2="-4" y2="0" stroke="${color}" stroke-width="2"/><line x1="-4" y1="-11" x2="-4" y2="11" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="-11" x2="4" y2="11" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="0" x2="22" y2="0" stroke="${color}" stroke-width="2"/>`;
@@ -114,7 +80,11 @@ function renderSchematic() {
     const c1 = block.components.find(x => x.id === w.from), c2 = block.components.find(x => x.id === w.to);
     if (!c1 || !c2) return;
     const res = analyzeComponentLogic(c1);
-    wiresLayer.appendChild(el('line', { x1: c1.x + 62, y1: c1.y, x2: c2.x - 62, y2: c2.y, stroke: res.status === 'OK' ? '#38bdf8' : '#ef4444', 'stroke-width': 2.5 }));
+    const x1 = c1.x === c2.x ? c1.x : c1.x + 62;
+    const y1 = c1.x === c2.x ? c1.y + 44 : c1.y;
+    const x2 = c1.x === c2.x ? c2.x : c2.x - 62;
+    const y2 = c1.x === c2.x ? c2.y - 44 : c2.y;
+    wiresLayer.appendChild(el('line', { x1, y1, x2, y2, stroke: res.status === 'OK' ? '#38bdf8' : '#ef4444', 'stroke-width': 2.5 }));
   });
 
   block.components.forEach(c => {
@@ -184,12 +154,14 @@ function selectComp(id) {
 
 function simulateFromComponent() {
   const block = BLOCKS[currentBlock];
-  const idx = block.components.findIndex(x => x.id === selectedId);
-  if (idx === -1) return;
-  const c = block.components[idx];
+  const c = block.components.find(x => x.id === selectedId);
+  if (!c) return;
   c.inVal = parseFloat(document.getElementById('inMeasured').value) || 0;
   c.outVal = parseFloat(document.getElementById('outMeasured').value) || 0;
-  if (idx + 1 < block.components.length) block.components[idx + 1].inVal = c.outVal;
+  block.wires.filter(w => w.from === c.id).forEach(w => {
+    const next = block.components.find(x => x.id === w.to);
+    if (next) next.inVal = c.outVal;
+  });
   selectComp(c.id);
 }
 
@@ -209,12 +181,12 @@ svgEl.onpointerup = () => { if (dragging) { dragging = null; saveLocal(); } };
 function toggleEditMode() { editMode = !editMode; wireMode = false; wireStart = null; document.getElementById('btnEditMode').classList.toggle('btn-active', editMode); document.getElementById('editToolbar').style.display = editMode ? 'flex' : 'none'; selectComp(selectedId); }
 function toggleWireMode() { wireMode = !wireMode; wireStart = null; document.getElementById('btnWireMode').classList.toggle('btn-active', wireMode); }
 function updateMeta() { const c = BLOCKS[currentBlock].components.find(x => x.id === selectedId); if (!c) return; c.name = document.getElementById('edName').value; c.sub = document.getElementById('edSub').value; c.inNorm = parseFloat(document.getElementById('edInNorm').value) || 0; c.outNorm = parseFloat(document.getElementById('edOutNorm').value) || 0; saveLocal(); selectComp(c.id); }
-function addNewComp(type) { const id = 'C_' + Date.now(); BLOCKS[currentBlock].components.push({ id, name: 'Komponen Baru', sub: 'Nilai...', funcType: 'general', type, x: 400, y: 260, inNorm: 12, outNorm: 12, inVal: 12, outVal: 12 }); saveLocal(); selectComp(id); }
+function addNewComp(type) { const id = 'C_' + Date.now(); BLOCKS[currentBlock].components.push({ id, name: 'Komponen Baru', sub: 'Nilai...', funcType: 'general', type, x: 400, y: 180, inNorm: 12, outNorm: 12, inVal: 12, outVal: 12 }); saveLocal(); selectComp(id); }
 function deleteSelectedComp() { const b = BLOCKS[currentBlock]; b.components = b.components.filter(x => x.id !== selectedId); b.wires = b.wires.filter(w => w.from !== selectedId && w.to !== selectedId); saveLocal(); if (b.components.length) selectComp(b.components[0].id); else renderSchematic(); }
 function clearLastWire() { BLOCKS[currentBlock].wires.pop(); saveLocal(); renderSchematic(); }
-function loadWelderBlock(key) { currentBlock = key; const f = BLOCKS[key].components[0]; if (f) selectComp(f.id); }
-function exportJSON() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(BLOCKS, null, 2)], { type: 'application/json' })); a.download = 'skema-logika-las.json'; a.click(); }
-function importJSON(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { BLOCKS = JSON.parse(ev.target.result); saveLocal(); loadWelderBlock(currentBlock); }; r.readAsText(f); }
-function resetAll() { BLOCKS = JSON.parse(JSON.stringify(DEFAULT_BLOCKS)); localStorage.removeItem('welder_logic_v2'); loadWelderBlock(currentBlock); }
+function loadWelderBlock(key) { if (BLOCKS[key]) { currentBlock = key; selectComp(BLOCKS[key].components[0].id); } }
+function exportJSON() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(BLOCKS, null, 2)], { type: 'application/json' })); a.download = 'skema-softstart.json'; a.click(); }
+function importJSON(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { BLOCKS = JSON.parse(ev.target.result); saveLocal(); selectComp(BLOCKS[currentBlock].components[0].id); }; r.readAsText(f); }
+function resetAll() { BLOCKS = JSON.parse(JSON.stringify(DEFAULT_BLOCKS)); localStorage.removeItem('welder_ss_detail'); selectComp('NTC1'); }
 
-selectComp('U7812');
+selectComp('NTC1');
