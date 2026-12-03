@@ -6,28 +6,28 @@ let editMode = false, wireMode = false, wireStart = null, dragging = null;
 const DEFAULT_BLOCKS = {
   softstart: {
     components: [
-      { id: 'AC220', name: 'AC 220V + Cap', sub: 'Input PLN + Filter', funcType: 'ac_in', type: 'trafo', x: 75, y: 120, inNorm: 220, outNorm: 220, inVal: 220, outVal: 220 },
-      { id: 'TRIG', name: 'Dioda + R 18K', sub: 'Penyearah Trigger (301)', funcType: 'trig_rc', type: 'diode', x: 75, y: 255, inNorm: 220, outNorm: 15, inVal: 220, outVal: 15 },
-      { id: 'NTC1', name: 'Termistor NTC', sub: 'Penahan Arus Awal', funcType: 'ntc_res', type: 'ic', x: 255, y: 120, inNorm: 220, outNorm: 215, inVal: 220, outVal: 215 },
-      { id: 'DELAY', name: 'R Seri + C 401', sub: 'Timer Penunda Soft-Start', funcType: 'timer_rc', type: 'cap', x: 255, y: 255, inNorm: 15, outNorm: 12, inVal: 15, outVal: 12 },
-      { id: 'BRIDGE', name: 'Dioda Bridge', sub: 'Penyearah Utama AC-DC', funcType: 'rectifier_hv', type: 'diode', x: 445, y: 120, inNorm: 215, outNorm: 310, inVal: 215, outVal: 310 },
-      { id: 'FET_SS', name: 'MOSFET + Dioda', sub: 'Sakelar Bypass NTC', funcType: 'fet_bypass', type: 'ic', x: 445, y: 255, inNorm: 12, outNorm: 310, inVal: 12, outVal: 310 },
-      { id: 'DCBUS', name: 'Elko DC Bus', sub: 'Output +310V ke PSU', funcType: 'filter_cap', type: 'cap', x: 645, y: 185, inNorm: 310, outNorm: 310, inVal: 310, outVal: 310 }
+      { id: 'AC220',  name: 'Input AC 220V', sub: 'PLN + Cap Filter', funcType: 'ac_in', type: 'trafo', x: 75, y: 120, inNorm: 220, outNorm: 220, inVal: 220, outVal: 220 },
+      { id: 'BRIDGE', name: 'Dioda Bridge', sub: 'Penyearah 220AC→310DC', funcType: 'rectifier_hv', type: 'diode', x: 255, y: 120, inNorm: 220, outNorm: 310, inVal: 220, outVal: 310 },
+      { id: 'NTC1',   name: 'Termistor NTC', sub: 'Jalur Seri Arus Awal', funcType: 'ntc_res', type: 'ic', x: 455, y: 120, inNorm: 310, outNorm: 305, inVal: 310, outVal: 305 },
+      { id: 'DCBUS',  name: 'Elko Utama 400V', sub: 'Rel +310V DC Bus', funcType: 'filter_cap', type: 'cap', x: 675, y: 120, inNorm: 310, outNorm: 310, inVal: 310, outVal: 310 },
+      { id: 'TRIG',   name: 'Dioda + R 18K / 301', sub: 'Sensor AC ke Timer', funcType: 'trig_rc', type: 'diode', x: 165, y: 265, inNorm: 220, outNorm: 15, inVal: 220, outVal: 15 },
+      { id: 'TIMER',  name: 'Transistor + C 401', sub: 'Rangkaian Delay Waktu', funcType: 'timer_rc', type: 'cap', x: 355, y: 265, inNorm: 15, outNorm: 12, inVal: 15, outVal: 12 },
+      { id: 'BYPASS', name: 'MOSFET + Dioda', sub: 'Bypass Paralel NTC', funcType: 'fet_bypass', type: 'ic', x: 555, y: 265, inNorm: 12, outNorm: 310, inVal: 12, outVal: 310 }
     ],
     wires: [
-      { from: 'AC220', to: 'NTC1' },
-      { from: 'AC220', to: 'TRIG' },
-      { from: 'TRIG', to: 'DELAY' },
-      { from: 'NTC1', to: 'BRIDGE' },
-      { from: 'DELAY', to: 'FET_SS' },
-      { from: 'BRIDGE', to: 'DCBUS' },
-      { from: 'FET_SS', to: 'DCBUS' }
+      { from: 'AC220',  to: 'BRIDGE', label: '220V AC' },
+      { from: 'BRIDGE', to: 'NTC1',   label: '+310V DC' },
+      { from: 'NTC1',   to: 'DCBUS',  label: 'Ke Elko' },
+      { from: 'AC220',  to: 'TRIG',   label: 'Cabang AC' },
+      { from: 'TRIG',   to: 'TIMER',  label: '15V DC' },
+      { from: 'TIMER',  to: 'BYPASS', label: 'Gate 12V' },
+      { from: 'BYPASS', to: 'DCBUS',  label: 'Bypass NTC' }
     ]
   }
 };
 
-let BLOCKS = JSON.parse(localStorage.getItem('welder_ss_detail')) || JSON.parse(JSON.stringify(DEFAULT_BLOCKS));
-function saveLocal() { localStorage.setItem('welder_ss_detail', JSON.stringify(BLOCKS)); }
+let BLOCKS = JSON.parse(localStorage.getItem('welder_ss_v3')) || JSON.parse(JSON.stringify(DEFAULT_BLOCKS));
+function saveLocal() { localStorage.setItem('welder_ss_v3', JSON.stringify(BLOCKS)); }
 
 function el(tag, attrs) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -39,35 +39,35 @@ function analyzeComponentLogic(c) {
   const vin = c.inVal, vout = c.outVal, target = c.outNorm;
   const tol = Math.max(1.2, target * 0.12);
 
-  if (c.funcType === 'ntc_res') {
+  if (c.funcType === 'rectifier_hv') {
     if (vin >= 180 && vout <= 10)
-      return { status: 'DANGER', title: 'Termistor NTC Putus / Meledak!', reason: `AC masuk ${vin}V tapi keluar ${vout}V. NTC putus (sering akibat komponen short di blok Power Supply/Final).` };
-    if (vin >= 180 && vout < 190)
-      return { status: 'WARN', title: 'NTC Panas / Bypass Belum Aktif', reason: `Tegangan turun ke ${vout}V karena arus masih tertahan NTC—MOSFET bypass belum menutup.` };
+      return { status: 'DANGER', title: 'Dioda Bridge Putus / Short!', reason: `AC ${vin}V masuk ke Dioda Bridge tapi DC keluar ${vout}V. Cek 4 kaki Dioda Bridge dengan mode dioda.` };
+    if (vin >= 180 && vout < vin * 1.15)
+      return { status: 'WARN', title: 'Dioda Bridge Pincang / Elko Kering', reason: `${vin}V AC setelah disearahkan harusnya ~${(vin * 1.41).toFixed(0)}V DC. Terukur ${vout}V berarti 1 dioda putus atau elko utama kering.` };
+  }
+  if (c.funcType === 'ntc_res') {
+    if (vin >= 250 && vout <= 10)
+      return { status: 'DANGER', title: 'Termistor NTC Putus / Meledak!', reason: `+310V dari Bridge tidak lewat (${vout}V). NTC putus akibat arus lonjakan short di blok Power Supply atau MOSFET Final.` };
+    if (vin >= 250 && vout < 275)
+      return { status: 'WARN', title: 'NTC Panas (Jalur Bypass Belum Menutup)', reason: `Tegangan drop ke ${vout}V karena arus masih melewati hambatan NTC—MOSFET Bypass di bawah belum aktif.` };
   }
   if (c.funcType === 'trig_rc' || c.funcType === 'timer_rc') {
     if (vout < 8)
-      return { status: 'DANGER', title: 'Jalur Pemicu Soft-Start Mati (R 18K / C 401)', reason: `Tegangan pemicu cuma ${vout}V (normal ${target}V). Cek resistor 18K putus, dioda bocor, atau C 401 short ke GND.` };
+      return { status: 'DANGER', title: 'Rangkaian Delay (R 18K / 301 / C 401) Mati', reason: `Tegangan trigger cuma ${vout}V (normal ${target}V). Cek resistor 18K/301 putus, transistor bocor, atau C 401 short ke GND.` };
   }
   if (c.funcType === 'fet_bypass') {
     if (vin >= 10 && vout < 280)
-      return { status: 'DANGER', title: 'MOSFET / Relay Bypass Gagal Menutup', reason: `Sinyal Gate masuk (${vin}V), tetapi jalur utama tidak terhubung penuh (${vout}V). MOSFET bypass putus.` };
+      return { status: 'DANGER', title: 'MOSFET Bypass Gagal Menghubungkan NTC!', reason: `Gate sudah mendapat sinyal ${vin}V dari Timer, tapi Drain-Source tidak menghantar (${vout}V). MOSFET Bypass putus atau dioda pengamannya mati.` };
   }
-  if (c.funcType === 'rectifier_hv') {
-    if (vin >= 180 && vout < vin * 1.15)
-      return { status: 'WARN', title: 'Dioda Bridge Pincang / Beban Berat', reason: `${vin}V AC seharusnya menjadi ~${(vin * 1.41).toFixed(0)}V DC. Terukur ${vout}V berarti 1 dioda bridge putus atau elko utama kering.` };
-    if (vin >= 180 && vout <= 5)
-      return { status: 'DANGER', title: 'Dioda Bridge Putus / Jalur 310V Short', reason: `AC ${vin}V masuk tapi DC keluar ${vout}V. Cek Dioda Bridge dengan mode dioda.` };
-  }
-  if (vout > target + tol) return { status: 'DANGER', title: `OUT Berlebih (${vout}V > ${target}V)`, reason: `Tegangan keluar melebihi spesifikasi (${target}V).` };
+  if (vout > target + tol) return { status: 'DANGER', title: `OUT Berlebih (${vout}V > ${target}V)`, reason: `Tegangan keluar melebihi batas normal (${target}V).` };
   if (vout < target - tol) return { status: 'WARN', title: `OUT Drop / Hilang (${vout}V < ${target}V)`, reason: `Tegangan keluar turun di bawah standar (${target}V).` };
-  return { status: 'OK', title: 'Fungsi Komponen Normal', reason: `IN (${vin}V) -> OUT (${vout}V) bekerja sesuai skema Soft-Start.` };
+  return { status: 'OK', title: 'Jalur & Komponen Normal', reason: `IN (${vin}V) → OUT (${vout}V) sesuai skema Soft-Start.` };
 }
 function getSymbol(type, color) {
-  if (type === 'cap') return `<line x1="-22" y1="0" x2="-4" y2="0" stroke="${color}" stroke-width="2"/><line x1="-4" y1="-11" x2="-4" y2="11" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="-11" x2="4" y2="11" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="0" x2="22" y2="0" stroke="${color}" stroke-width="2"/>`;
-  if (type === 'diode') return `<line x1="-22" y1="0" x2="22" y2="0" stroke="${color}" stroke-width="2"/><polygon points="-8,-9 -8,9 9,0" fill="#a855f7"/><line x1="9" y1="-9" x2="9" y2="9" stroke="#e9d5ff" stroke-width="2"/>`;
-  if (type === 'trafo') return `<path d="M-8,-12 Q-2,-6 -8,0 Q-2,6 -8,12 M8,-12 Q2,-6 8,0 Q2,6 8,12" fill="none" stroke="#fbbf24" stroke-width="2"/><line x1="-2" y1="-12" x2="-2" y2="12" stroke="#94a3b8" stroke-width="1.5"/><line x1="2" y1="-12" x2="2" y2="12" stroke="#94a3b8" stroke-width="1.5"/>`;
-  return `<rect x="-16" y="-10" width="32" height="20" rx="3" fill="none" stroke="#38bdf8" stroke-width="2"/><line x1="-22" y1="0" x2="-16" y2="0" stroke="#38bdf8" stroke-width="2"/><line x1="16" y1="0" x2="22" y2="0" stroke="#38bdf8" stroke-width="2"/>`;
+  if (type === 'cap') return `<line x1="-20" y1="0" x2="-4" y2="0" stroke="${color}" stroke-width="2"/><line x1="-4" y1="-10" x2="-4" y2="10" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="-10" x2="4" y2="10" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="0" x2="20" y2="0" stroke="${color}" stroke-width="2"/>`;
+  if (type === 'diode') return `<line x1="-20" y1="0" x2="20" y2="0" stroke="${color}" stroke-width="2"/><polygon points="-8,-8 -8,8 8,0" fill="#a855f7"/><line x1="8" y1="-8" x2="8" y2="8" stroke="#e9d5ff" stroke-width="2"/>`;
+  if (type === 'trafo') return `<path d="M-8,-11 Q-2,-5 -8,0 Q-2,5 -8,11 M8,-11 Q2,-5 8,0 Q2,5 8,11" fill="none" stroke="#fbbf24" stroke-width="2"/><line x1="-2" y1="-11" x2="-2" y2="11" stroke="#94a3b8" stroke-width="1.5"/><line x1="2" y1="-11" x2="2" y2="11" stroke="#94a3b8" stroke-width="1.5"/>`;
+  return `<rect x="-15" y="-9" width="30" height="18" rx="3" fill="none" stroke="#38bdf8" stroke-width="2"/><line x1="-20" y1="0" x2="-15" y2="0" stroke="#38bdf8" stroke-width="2"/><line x1="15" y1="0" x2="20" y2="0" stroke="#38bdf8" stroke-width="2"/>`;
 }
 
 function renderSchematic() {
@@ -80,11 +80,23 @@ function renderSchematic() {
     const c1 = block.components.find(x => x.id === w.from), c2 = block.components.find(x => x.id === w.to);
     if (!c1 || !c2) return;
     const res = analyzeComponentLogic(c1);
-    const x1 = c1.x === c2.x ? c1.x : c1.x + 62;
-    const y1 = c1.x === c2.x ? c1.y + 44 : c1.y;
-    const x2 = c1.x === c2.x ? c2.x : c2.x - 62;
-    const y2 = c1.x === c2.x ? c2.y - 44 : c2.y;
-    wiresLayer.appendChild(el('line', { x1, y1, x2, y2, stroke: res.status === 'OK' ? '#38bdf8' : '#ef4444', 'stroke-width': 2.5 }));
+    const col = res.status === 'OK' ? '#38bdf8' : '#ef4444';
+    let d = '';
+    if (c1.y === c2.y) {
+      d = `M ${c1.x + 62} ${c1.y} L ${c2.x - 62} ${c2.y}`;
+    } else if (c2.y > c1.y) {
+      d = `M ${c1.x} ${c1.y + 44} L ${c1.x} ${c2.y} L ${c2.x - 62} ${c2.y}`;
+    } else {
+      d = `M ${c1.x + 62} ${c1.y} L ${c2.x} ${c1.y} L ${c2.x} ${c2.y + 44}`;
+    }
+    wiresLayer.appendChild(el('path', { d, fill: 'none', stroke: col, 'stroke-width': 2.5 }));
+    if (w.label) {
+      const lx = c1.y === c2.y ? (c1.x + c2.x) / 2 : (c2.y > c1.y ? c1.x + 35 : c2.x - 38);
+      const ly = c1.y === c2.y ? c1.y - 7 : (c2.y > c1.y ? c2.y - 7 : c1.y - 7);
+      const txt = el('text', { x: lx, y: ly, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': 9, 'font-weight': 'bold' });
+      txt.textContent = w.label;
+      wiresLayer.appendChild(txt);
+    }
   });
 
   block.components.forEach(c => {
@@ -100,10 +112,10 @@ function renderSchematic() {
     sym.innerHTML = getSymbol(c.type, isFault ? '#fca5a5' : '#94a3b8');
     g.appendChild(sym);
 
-    const title = el('text', { x: 0, y: 2, 'text-anchor': 'middle', fill: '#f8fafc', 'font-size': 10.5, 'font-weight': 'bold' });
+    const title = el('text', { x: 0, y: 2, 'text-anchor': 'middle', fill: '#f8fafc', 'font-size': 10, 'font-weight': 'bold' });
     title.textContent = c.name; g.appendChild(title);
 
-    const sub = el('text', { x: 0, y: 14, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': 8.5 });
+    const sub = el('text', { x: 0, y: 14, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': 8.2 });
     sub.textContent = c.sub; g.appendChild(sub);
 
     g.appendChild(el('rect', { x: -56, y: 21, width: 52, height: 18, rx: 4, fill: '#020617', stroke: '#0284c7' }));
@@ -118,7 +130,7 @@ function renderSchematic() {
       e.stopPropagation();
       if (wireMode) {
         if (!wireStart) wireStart = c.id;
-        else if (wireStart !== c.id) { block.wires.push({ from: wireStart, to: c.id }); wireStart = null; saveLocal(); renderSchematic(); }
+        else if (wireStart !== c.id) { block.wires.push({ from: wireStart, to: c.id, label: '' }); wireStart = null; saveLocal(); renderSchematic(); }
         return;
       }
       selectComp(c.id);
@@ -127,6 +139,7 @@ function renderSchematic() {
     compsLayer.appendChild(g);
   });
 }
+
 function selectComp(id) {
   selectedId = id;
   const c = BLOCKS[currentBlock].components.find(x => x.id === id);
@@ -187,6 +200,6 @@ function clearLastWire() { BLOCKS[currentBlock].wires.pop(); saveLocal(); render
 function loadWelderBlock(key) { if (BLOCKS[key]) { currentBlock = key; selectComp(BLOCKS[key].components[0].id); } }
 function exportJSON() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(BLOCKS, null, 2)], { type: 'application/json' })); a.download = 'skema-softstart.json'; a.click(); }
 function importJSON(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { BLOCKS = JSON.parse(ev.target.result); saveLocal(); selectComp(BLOCKS[currentBlock].components[0].id); }; r.readAsText(f); }
-function resetAll() { BLOCKS = JSON.parse(JSON.stringify(DEFAULT_BLOCKS)); localStorage.removeItem('welder_ss_detail'); selectComp('NTC1'); }
+function resetAll() { BLOCKS = JSON.parse(JSON.stringify(DEFAULT_BLOCKS)); localStorage.removeItem('welder_ss_v3'); selectComp('NTC1'); }
 
 selectComp('NTC1');
