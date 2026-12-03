@@ -52,7 +52,7 @@
 
   <div class="workspace">
     <main class="canvas-area">
-      <svg id="schematicSvg" viewBox="0 0 820 380" preserveAspectRatio="xMidYMid meet">
+      <svg id="schematicSvg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet">
         <g id="wiresLayer"></g>
         <g id="componentsLayer"></g>
       </svg>
@@ -68,6 +68,10 @@
         <button class="btn" onclick="addNode('gnd')">+ GND</button>
         <button id="btnWire" class="btn" style="border-color:#38bdf8; color:#38bdf8;" onclick="toggleWireMode()">➖ Tarik Kabel</button>
         <button class="btn" onclick="undoWire()">↩️ Hapus Kabel</button>
+        <button id="btnPan" class="btn" style="border-color:#34d399; color:#34d399;" onclick="togglePanMode()">✋ Geser Layar</button>
+        <button class="btn" onclick="zoomCanvas(0.8)">🔍+</button>
+        <button class="btn" onclick="zoomCanvas(1.25)">🔍-</button>
+        <button class="btn" onclick="resetZoom()">🎯 Fit</button>
       </div>
     </main>
 
