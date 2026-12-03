@@ -189,48 +189,64 @@ function render() {
 
     if (n.type !== 'gnd') {
       const io = el('text', { x: 0, y: 34, 'text-anchor': 'middle', fill: ev.st === 'OK' ? '#34d399' : '#fca5a5', 'font-size': 9, 'font-weight': 'bold' });
-      io.textContent = `IN:${n.inReal}V → OUT:${n.outReal}V`; g.appendChild(io);
+      io.textContent = n.type === 'source' ? `OUT: ${n.outReal}V` : `IN:${n.inReal}V → OUT:${n.outReal}V`;
+      g.appendChild(io);
     }
 
     g.onpointerdown = (e) => {
       e.stopPropagation();
-         if (wireMode) {
-     if (!wireStart) wireStart = n.id;
-     else if (wireStart !== n.id) {
-       const src = nodes.find(x => x.id === wireStart);
-       if (src) {
-         n.inNorm = src.outNorm;
-         n.inReal = src.outReal;
-         if (['filter_cap', 'res_series', 'pass_wire'].includes(n.logic)) {
-           n.outNorm = src.outNorm;
-           n.outReal = src.outReal;
-         }
-       }
-       wires.push({ from: wireStart, to: n.id });
-       wireStart = null; toggleWireMode(); saveState(); selectNode(n.id);
-     }
-     return;
-   }
-
+      if (wireMode) {
+        if (!wireStart) wireStart = n.id;
+        else if (wireStart !== n.id) {
+          const a = nodes.find(x => x.id === wireStart), b = n;
+          if (a && b) {
+            const aIsSrc = a.type === 'source' || (b.type !== 'source' && a.outNorm >= b.inNorm);
+            const src = aIsSrc ? a : b, dst = aIsSrc ? b : a;
+            dst.inNorm = src.outNorm; dst.inReal = src.outReal;
+            if (['filter_cap', 'res_series', 'pass_wire'].includes(dst.logic)) { dst.outNorm = src.outNorm; dst.outReal = src.outReal; }
+            wires.push({ from: src.id, to: dst.id });
+            wireStart = null; toggleWireMode(); saveState(); selectNode(dst.id);
+          }
+        }
+        return;
+      }
       selectNode(n.id);
       dragging = { id: n.id, ox: e.clientX, oy: e.clientY, sx: n.x, sy: n.y };
     };
     compsL.appendChild(g);
   });
 }
-
 const svg = document.getElementById('schematicSvg');
+function applyViewBox() { svg.setAttribute('viewBox', `${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`); }
+applyViewBox();
+
+function zoomCanvas(factor) {
+  const cx = viewBox.x + viewBox.w / 2, cy = viewBox.y + viewBox.h / 2;
+  viewBox.w = Math.max(400, Math.min(2800, viewBox.w * factor));
+  viewBox.h = Math.max(220, Math.min(1600, viewBox.h * factor));
+  viewBox.x = cx - viewBox.w / 2; viewBox.y = cy - viewBox.h / 2;
+  applyViewBox();
+}
+function resetZoom() { viewBox = { x: 0, y: 0, w: 1200, h: 680 }; applyViewBox(); }
+function togglePanMode() { panMode = !panMode; document.getElementById('btnPan').classList.toggle('btn-active', panMode); }
+
+svg.onpointerdown = (e) => { if (panMode) panning = { ox: e.clientX, oy: e.clientY, vx: viewBox.x, vy: viewBox.y }; };
 svg.onpointermove = (e) => {
-  if (!dragging) return;
   const r = svg.getBoundingClientRect();
+  if (panning && panMode) {
+    viewBox.x = panning.vx - (e.clientX - panning.ox) * (viewBox.w / r.width);
+    viewBox.y = panning.vy - (e.clientY - panning.oy) * (viewBox.h / r.height);
+    applyViewBox(); return;
+  }
+  if (!dragging) return;
   const n = nodes.find(x => x.id === dragging.id);
   if (n) {
-    n.x = Math.round((dragging.sx + (e.clientX - dragging.ox) * (820 / r.width)) / 12) * 12;
-    n.y = Math.round((dragging.sy + (e.clientY - dragging.oy) * (380 / r.height)) / 12) * 12;
+    n.x = Math.round((dragging.sx + (e.clientX - dragging.ox) * (viewBox.w / r.width)) / 12) * 12;
+    n.y = Math.round((dragging.sy + (e.clientY - dragging.oy) * (viewBox.h / r.height)) / 12) * 12;
     render();
   }
 };
-svg.onpointerup = () => { if (dragging) { dragging = null; saveState(); } };
+svg.onpointerup = () => { panning = null; if (dragging) { dragging = null; saveState(); } };
 
 function selectNode(id) {
   selectedId = id;
@@ -239,7 +255,6 @@ function selectNode(id) {
   document.getElementById('inspectorPanel').style.display = n ? 'block' : 'none';
   document.getElementById('dbInfoBox').style.display = (n && n.dbInfo) ? 'block' : 'none';
   if (!n) { render(); return; }
-
   document.getElementById('edPartType').value = n.partType || '';
   document.getElementById('edName').value = n.name;
   document.getElementById('edVal').value = n.val;
@@ -249,7 +264,6 @@ function selectNode(id) {
   document.getElementById('inReal').value = n.inReal;
   document.getElementById('outReal').value = n.outReal;
   if (n.dbInfo) document.getElementById('dbInfoText').textContent = n.dbInfo;
-
   const ev = evaluateLogic(n);
   const box = document.getElementById('diagBox');
   box.className = ev.st === 'DANGER' ? 'res-box res-danger' : (ev.st === 'WARN' ? 'res-box res-warn' : 'res-box res-ok');
@@ -257,28 +271,8 @@ function selectNode(id) {
   render();
 }
 
-function updateNode() {
-  const n = nodes.find(x => x.id === selectedId); if (!n) return;
-  n.partType = document.getElementById('edPartType').value.toUpperCase();
-  n.name = document.getElementById('edName').value;
-  n.val = document.getElementById('edVal').value;
-  n.logic = document.getElementById('edLogic').value;
-  n.inNorm = parseFloat(document.getElementById('edInNorm').value) || 0;
-  n.outNorm = parseFloat(document.getElementById('edOutNorm').value) || 0;
-  saveState(); selectNode(n.id);
-}
-
-function simulateReal() {
-  const n = nodes.find(x => x.id === selectedId); if (!n) return;
-  n.inReal = parseFloat(document.getElementById('inReal').value) || 0;
-  n.outReal = parseFloat(document.getElementById('outReal').value) || 0;
-  wires.filter(w => w.from === n.id).forEach(w => {
-    const next = nodes.find(x => x.id === w.to);
-    if (next) next.inReal = n.outReal;
-  });
-  saveState(); selectNode(n.id);
-}
-
+function updateNode() { const n = nodes.find(x => x.id === selectedId); if (!n) return; n.partType = document.getElementById('edPartType').value.toUpperCase(); n.name = document.getElementById('edName').value; n.val = document.getElementById('edVal').value; n.logic = document.getElementById('edLogic').value; n.inNorm = parseFloat(document.getElementById('edInNorm').value) || 0; n.outNorm = parseFloat(document.getElementById('edOutNorm').value) || 0; saveState(); selectNode(n.id); }
+function simulateReal() { const n = nodes.find(x => x.id === selectedId); if (!n) return; n.inReal = parseFloat(document.getElementById('inReal').value) || 0; n.outReal = parseFloat(document.getElementById('outReal').value) || 0; wires.filter(w => w.from === n.id).forEach(w => { const next = nodes.find(x => x.id === w.to); if (next) next.inReal = n.outReal; }); saveState(); selectNode(n.id); }
 function rotateNode() { const n = nodes.find(x => x.id === selectedId); if (n) { n.rot = (n.rot + 90) % 360; saveState(); render(); } }
 function deleteNode() { nodes = nodes.filter(x => x.id !== selectedId); wires = wires.filter(w => w.from !== selectedId && w.to !== selectedId); selectedId = null; saveState(); selectNode(null); }
 function toggleWireMode() { wireMode = !wireMode; wireStart = null; document.getElementById('btnWire').classList.toggle('btn-active', wireMode); }
