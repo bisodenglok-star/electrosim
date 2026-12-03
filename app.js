@@ -79,9 +79,14 @@ function evaluateLogic(n) {
   const vin = n.inReal, vout = n.outReal, target = n.outNorm;
   const tol = Math.max(1.0, target * 0.12);
 
+  if (n.logic === 'power_src') {
+    if (vout <= 5) return { st: 'DANGER', title: 'Sumber Daya Mati / Sekring Putus (0V)', msg: `Tidak ada tegangan keluar dari sumber daya (${vout}V). Cek kabel PLN, sakelar utama, atau sekring.` };
+    if (vout < target - tol) return { st: 'WARN', title: `Tegangan Sumber Drop (${vout}V < ${target}V)`, msg: `Suplai sumber daya turun dari standar ${target}V.` };
+    return { st: 'OK', title: 'Sumber Daya Aktif Normal', msg: `Menyuplai tegangan ${vout}V ke rangkaian.` };
+  }
   if (n.logic === 'reg_linear') {
     if (vin < target + 2 && vout < target - 1)
-      return { st: 'WARN', title: 'Dropout Voltage (IN Kurang)', msg: `Regulator ${n.partType || n.name} butuh IN min ${(target + 2.5).toFixed(1)}V untuk menstabilkan ${target}V. Karena IN real ${vin}V, OUT ikut turun ke ${vout}V.` };
+      return { st: 'WARN', title: 'Dropout Voltage (IN Kurang)', msg: `Regulator ${n.partType || n.name} butuh IN min ${(target + 2.5).toFixed(1)}V untuk ${target}V. Karena IN real ${vin}V, OUT ikut turun ke ${vout}V.` };
     if (Math.abs(vout - vin) <= 1.5 && vin > target + 3)
       return { st: 'DANGER', title: 'Regulator Bypass / Floating GND!', msg: `OUT (${vout}V) sama dengan IN (${vin}V)! Penyebab: 1) Pin IN-OUT ${n.partType || n.name} SHORT, atau 2) Pin GND putus/retak solderan.` };
     if (vin >= target + 2.5 && vout <= 1)
@@ -108,13 +113,15 @@ function evaluateLogic(n) {
   if (n.logic === 'zener_clamp' && vout > target + 1.5)
     return { st: 'DANGER', title: 'Zener / Pembatas Bocor (Over-Voltage)', msg: `Tegangan tembus ke ${vout}V melewati batas (${target}V).` };
   if (n.logic === 'opamp_pwm' && (vout > target + tol || vout < target - tol))
-    return { st: 'DANGER', title: `Sinyal Output ${n.partType || 'IC'} Menyimpang (${vout}V)`, msg: `Dengan IN ${vin}V, output seharusnya sekitar ${target}V. Cek pin shutdown/proteksi atau IC rusak.` };
+    return { st: 'DANGER', title: `Sinyal Output ${n.partType || 'IC'} Menyimpang (${vout}V)`, msg: `Dengan IN ${vin}V, output seharusnya sekitar ${target}V.` };
 
   if (vout > target + tol) return { st: 'DANGER', title: `Tegangan Berlebih (${vout}V > ${target}V)`, msg: `OUT real melebihi batas baku (${target}V).` };
   if (vout < target - tol) return { st: 'WARN', title: `Tegangan Drop (${vout}V < ${target}V)`, msg: `OUT real turun di bawah standar (${target}V).` };
-  return { st: 'OK', title: 'Komponen Bekerja Normal', msg: `IN (${vin}V) → OUT (${vout}V) sesuai logika fungsi (${target}V).` };
+  return { st: 'OK', title: 'Komponen Bekerja Normal', msg: `IN (${vin}V) -> OUT (${vout}V) sesuai logika fungsi (${target}V).` };
 }
+
 const DEFAULT_PRESET = {
+  source:     { name: 'PLN / VCC', part: 'AC 220V', val: '220V', logic: 'power_src', inN: 220, outN: 220 },
   resistor:   { name: 'R1', part: '', val: '10K', logic: 'res_series', inN: 12, outN: 6 },
   cap:        { name: 'C1', part: '', val: '1000uF', logic: 'filter_cap', inN: 24, outN: 24 },
   diode:      { name: 'D1', part: '4148', val: '', logic: 'rectifier', inN: 15, outN: 14.3 },
@@ -137,6 +144,7 @@ function addNode(type) {
 }
 
 function getSymbolSVG(type, col) {
+  if (type === 'source') return `<circle cx="0" cy="0" r="18" fill="#090d16" stroke="#fbbf24" stroke-width="2.2"/><path d="M-8,0 Q-4,-8 0,0 T8,0" fill="none" stroke="#fbbf24" stroke-width="2"/><line x1="18" y1="0" x2="26" y2="0" stroke="#fbbf24" stroke-width="2"/>`;
   if (type === 'resistor') return `<rect x="-26" y="-10" width="52" height="20" fill="#090d16"/><polyline points="-26,0 -18,0 -14,-8 -7,8 0,-8 7,8 14,-8 18,0 26,0" fill="none" stroke="${col}" stroke-width="2.2"/>`;
   if (type === 'cap') return `<rect x="-14" y="-12" width="28" height="24" fill="#090d16"/><line x1="-24" y1="0" x2="-4" y2="0" stroke="${col}" stroke-width="2"/><line x1="-4" y1="-11" x2="-4" y2="11" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="-11" x2="4" y2="11" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="0" x2="24" y2="0" stroke="${col}" stroke-width="2"/>`;
   if (type === 'diode') return `<line x1="-24" y1="0" x2="24" y2="0" stroke="${col}" stroke-width="2"/><polygon points="-8,-9 -8,9 9,0" fill="#a855f7"/><line x1="9" y1="-9" x2="9" y2="9" stroke="#e9d5ff" stroke-width="2"/>`;
