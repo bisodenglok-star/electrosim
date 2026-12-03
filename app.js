@@ -1,207 +1,254 @@
-let components = [], wires = [], selectedId = null, pendingPin = null, dragging = null;
-let counters = { battery: 1, resistor: 1, capacitor: 1, led: 1, diode: 1, switch: 1, ground: 1 };
+let currentBlock = 'psu12v';
+let faultCompIds = [];
+let tpOverrides = {};
 
-const DEFAULTS = {
-  battery:   { prefix: 'V', val: '9V',    pins: [{ id: 'p1', x: -40, y: 0 }, { id: 'p2', x: 40, y: 0 }] },
-  resistor:  { prefix: 'R', val: '1kΩ',   pins: [{ id: 'p1', x: -40, y: 0 }, { id: 'p2', x: 40, y: 0 }] },
-  capacitor: { prefix: 'C', val: '100µF', pins: [{ id: 'p1', x: -40, y: 0 }, { id: 'p2', x: 40, y: 0 }] },
-  led:       { prefix: 'D', val: 'Merah', pins: [{ id: 'p1', x: -40, y: 0 }, { id: 'p2', x: 40, y: 0 }] },
-  diode:     { prefix: 'D', val: '1N4007',pins: [{ id: 'p1', x: -40, y: 0 }, { id: 'p2', x: 40, y: 0 }] },
-  switch:    { prefix: 'S', val: 'SPST',  pins: [{ id: 'p1', x: -40, y: 0 }, { id: 'p2', x: 40, y: 0 }] },
-  ground:    { prefix: 'GND', val: '0V',  pins: [{ id: 'p1', x: 0, y: -25 }] }
+const BLOCKS = {
+  psu12v: {
+    title: 'Blok Auxiliary PSU 24V → Regulator 12V (Suplai PWM & Kipas)',
+    components: [
+      { id: 'IN310', name: 'Elko 400V (DC Bus)', type: 'cap', val: '310V DC', x: 70, y: 150 },
+      { id: 'T1',    name: 'Trafo SMPS EEL25', type: 'trafo', val: '24V Out', x: 210, y: 150 },
+      { id: 'D1',    name: 'Dioda Fast FR107', type: 'diode', val: '24V Rect', x: 330, y: 110 },
+      { id: 'C1',    name: 'Elko Filter 24V', type: 'cap', val: '1000µF/35V', x: 410, y: 165 },
+      { id: 'U1',    name: 'IC Regulator 7812', type: 'ic', val: 'IN:24V OUT:12V', x: 540, y: 110 },
+      { id: 'FB1',   name: 'Opto PC817 + TL431', type: 'ic', val: 'Feedback 24V', x: 310, y: 280 },
+      { id: 'GND',   name: 'Jalur Ground (0V)', type: 'gnd', val: 'Common GND', x: 540, y: 240 }
+    ],
+    wires: [
+      { from:, to:, label: '+310V' },
+      { from:, to:, label: 'AC HF' },
+      { from:, to:, label: '+24V' },
+      { from:, to:, label: '' },
+      { from:, to:, label: 'OUT 12V' },
+      { from:, to:, label: 'PIN GND' },
+      { from:, to:, label: 'Sense 24V' },
+      { from:, to:, label: '' },
+      { from:, to:, label: 'PWM Control' },
+      { from:, to:, label: '' }
+    ],
+    testPoints: [
+      { id: 'TP1', label: 'TP1 (DC Bus)', normal: '310V', x: 135, y: 105 },
+      { id: 'TP2', label: 'TP2 (Jalur 24V)', normal: '24.0V', x: 435, y: 85 },
+      { id: 'TP3', label: 'TP3 (Output PWM)', normal: '12.0V', x: 665, y: 85 },
+      { id: 'TP4', label: 'TP4 (Kaki GND 7812)', normal: '0.0V', x: 585, y: 185 }
+    ]
+  },
+  pwm3525: {
+    title: 'Blok PWM SG3525 & Driver Trafo GDT (15V)',
+    components: [
+      { id: 'VCC15', name: 'Suplai VCC 15V', type: 'ic', val: '15V DC', x: 80, y: 140 },
+      { id: 'U2',    name: 'IC PWM SG3525', type: 'ic', val: 'Pin 11 & 14 Out', x: 250, y: 140 },
+      { id: 'Q1',    name: 'Driver IRF9Z24/Z24', type: 'ic', val: 'Totem Pole', x: 440, y: 140 },
+      { id: 'GDT',   name: 'Trafo Driver GDT', type: 'trafo', val: 'Gate IGBT', x: 620, y: 140 },
+      { id: 'OC',    name: 'Proteksi OC (Pin 10)', type: 'diode', val: 'Shutdown < 0.7V', x: 250, y: 280 }
+    ],
+    wires: [
+      { from:, to:, label: '+15V' },
+      { from:, to:, label: 'PWM A/B' },
+      { from:, to:, label: 'Drive' },
+      { from:, to:, label: 'Pin 10 SD' }
+    ],
+    testPoints: [
+      { id: 'TP1', label: 'TP1 (Pin 15 VCC)', normal: '15.0V', x: 160, y: 115 },
+      { id: 'TP2', label: 'TP2 (Out 11/14)', normal: '6.8V AC/DC', x: 345, y: 115 },
+      { id: 'TP3', label: 'TP3 (Pin 10 OC)', normal: '0.0V (Normal)', x: 310, y: 230 }
+    ]
+  }
 };
-
-function getSymbolSVG(type) {
-  if (type === 'battery') return `<line x1="-40" y1="0" x2="-8" y2="0" stroke="#94a3b8" stroke-width="2"/><line x1="-8" y1="-16" x2="-8" y2="16" stroke="#fbbf24" stroke-width="3"/><line x1="0" y1="-8" x2="0" y2="8" stroke="#fbbf24" stroke-width="3"/><line x1="8" y1="-16" x2="8" y2="16" stroke="#fbbf24" stroke-width="3"/><line x1="8" y1="0" x2="40" y2="0" stroke="#94a3b8" stroke-width="2"/>`;
-  if (type === 'resistor') return `<polyline points="-40,0 -24,0 -20,-10 -12,10 -4,-10 4,10 12,-10 20,10 24,0 40,0" fill="none" stroke="#38bdf8" stroke-width="2.2"/>`;
-  if (type === 'capacitor') return `<line x1="-40" y1="0" x2="-5" y2="0" stroke="#94a3b8" stroke-width="2"/><line x1="-5" y1="-15" x2="-5" y2="15" stroke="#34d399" stroke-width="3"/><line x1="5" y1="-15" x2="5" y2="15" stroke="#34d399" stroke-width="3"/><line x1="5" y1="0" x2="40" y2="0" stroke="#94a3b8" stroke-width="2"/>`;
-  if (type === 'led') return `<line x1="-40" y1="0" x2="40" y2="0" stroke="#94a3b8" stroke-width="2"/><polygon points="-10,-12 -10,12 12,0" fill="#f43f5e" stroke="#fda4af" stroke-width="1.5"/><line x1="12" y1="-12" x2="12" y2="12" stroke="#fda4af" stroke-width="2.5"/>`;
-  if (type === 'diode') return `<line x1="-40" y1="0" x2="40" y2="0" stroke="#94a3b8" stroke-width="2"/><polygon points="-10,-12 -10,12 12,0" fill="#a855f7" stroke="#d8b4fe" stroke-width="1.5"/><line x1="12" y1="-12" x2="12" y2="12" stroke="#d8b4fe" stroke-width="2.5"/>`;
-  if (type === 'switch') return `<line x1="-40" y1="0" x2="-14" y2="0" stroke="#94a3b8" stroke-width="2"/><circle cx="-14" cy="0" r="3" fill="#fb923c"/><line x1="-14" y1="0" x2="12" y2="-14" stroke="#fb923c" stroke-width="2.5"/><circle cx="14" cy="0" r="3" fill="#fb923c"/><line x1="14" y1="0" x2="40" y2="0" stroke="#94a3b8" stroke-width="2"/>`;
-  return `<line x1="0" y1="-25" x2="0" y2="0" stroke="#94a3b8" stroke-width="2"/><line x1="-16" y1="0" x2="16" y2="0" stroke="#e2e8f0" stroke-width="2.5"/><line x1="-10" y1="6" x2="10" y2="6" stroke="#e2e8f0" stroke-width="2"/><line x1="-4" y1="12" x2="4" y2="12" stroke="#e2e8f0" stroke-width="2"/>`;
-}
-
-function getPinWorldPos(comp, pin) {
-  const rad = (comp.rotation * Math.PI) / 180;
-  return {
-    x: comp.x + (pin.x * Math.cos(rad) - pin.y * Math.sin(rad)),
-    y: comp.y + (pin.x * Math.sin(rad) + pin.y * Math.cos(rad))
-  };
-}
-
-function addComponent(type) {
-  const def = DEFAULTS[type];
-  const id = 'c_' + Date.now();
-  components.push({ id, type, label: def.prefix + counters[type]++, value: def.val, x: 180, y: 150, rotation: 0 });
-  selectComponent(id);
-}
-
-function selectComponent(id) {
-  selectedId = id;
-  const comp = components.find(c => c.id === id);
-  document.getElementById('inspectorEmpty').classList.toggle('hidden', !!comp);
-  const form = document.getElementById('inspectorForm');
-  form.classList.toggle('hidden', !comp);
-  form.classList.toggle('flex', !!comp);
-  if (comp) {
-    document.getElementById('propLabel').value = comp.label;
-    document.getElementById('propValue').value = comp.value;
-  }
-  render();
-}
-
-function updateSelectedProp() {
-  const comp = components.find(c => c.id === selectedId);
-  if (!comp) return;
-  comp.label = document.getElementById('propLabel').value;
-  comp.value = document.getElementById('propValue').value;
-  render();
-}
-
-function rotateSelected() {
-  const comp = components.find(c => c.id === selectedId);
-  if (comp) { comp.rotation = (comp.rotation + 90) % 360; render(); }
-}
-
-function deleteSelected() {
-  components = components.filter(c => c.id !== selectedId);
-  wires = wires.filter(w => w.fromComp !== selectedId && w.toComp !== selectedId);
-  selectComponent(null);
-}
-
-function handlePinClick(e, compId, pinId) {
-  e.stopPropagation();
-  const hint = document.getElementById('wireHint');
-  if (!pendingPin) {
-    pendingPin = { compId, pinId };
-    hint.classList.remove('hidden');
-  } else {
-    if (pendingPin.compId !== compId) {
-      wires.push({ id: 'w_' + Date.now(), fromComp: pendingPin.compId, fromPin: pendingPin.pinId, toComp: compId, toPin: pinId });
-    }
-    pendingPin = null;
-    hint.classList.add('hidden');
-  }
-  render();
-}
-function render() {
+function renderSchematic() {
+  const block = BLOCKS[currentBlock];
   const wiresLayer = document.getElementById('wiresLayer');
   const compsLayer = document.getElementById('componentsLayer');
-  wiresLayer.innerHTML = ''; compsLayer.innerHTML = '';
+  const tpLayer = document.getElementById('tpLayer');
+  wiresLayer.innerHTML = ''; compsLayer.innerHTML = ''; tpLayer.innerHTML = '';
 
-  wires.forEach(w => {
-    const c1 = components.find(c => c.id === w.fromComp);
-    const c2 = components.find(c => c.id === w.toComp);
-    if (!c1 || !c2) return;
-    const p1 = getPinWorldPos(c1, DEFAULTS[c1.type].pins.find(p => p.id === w.fromPin));
-    const p2 = getPinWorldPos(c2, DEFAULTS[c2.type].pins.find(p => p.id === w.toPin));
-    const midX = (p1.x + p2.x) / 2;
-    const path = document.createElementNS('http://w3.org', 'path');
-    path.setAttribute('d', `M ${p1.x} ${p1.y} L ${midX} ${p1.y} L ${midX} ${p2.y} L ${p2.x} ${p2.y}`);
-    path.setAttribute('fill', 'none'); path.setAttribute('stroke', '#38bdf8'); path.setAttribute('stroke-width', '2.5');
-    path.onclick = (e) => { e.stopPropagation(); if(confirm('Hapus kabel?')) { wires = wires.filter(x => x.id !== w.id); render(); } };
-    wiresLayer.appendChild(path);
+  block.wires.forEach(w => {
+    const line = document.createElementNS('http://w3.org', 'line');
+    line.setAttribute('x1', w.from[0]); line.setAttribute('y1', w.from[1]);
+    line.setAttribute('x2', w.to[0]); line.setAttribute('y2', w.to[1]);
+    line.setAttribute('stroke', '#38bdf8'); line.setAttribute('stroke-width', '2.5');
+    wiresLayer.appendChild(line);
+
+    if (w.label) {
+      const txt = document.createElementNS('http://w3.org', 'text');
+      txt.setAttribute('x', (w.from[0] + w.to[0]) / 2);
+      txt.setAttribute('y', (w.from[1] + w.to[1]) / 2 - 6);
+      txt.setAttribute('text-anchor', 'middle'); txt.setAttribute('fill', '#94a3b8');
+      txt.setAttribute('font-size', '10'); txt.textContent = w.label;
+      wiresLayer.appendChild(txt);
+    }
   });
 
-  components.forEach(comp => {
+  block.components.forEach(c => {
+    const isFault = faultCompIds.includes(c.id);
     const g = document.createElementNS('http://w3.org', 'g');
-    g.setAttribute('transform', `translate(${comp.x}, ${comp.y})`);
+    g.setAttribute('transform', `translate(${c.x}, ${c.y})`);
 
-    if (comp.id === selectedId) {
-      const box = document.createElementNS('http://w3.org', 'rect');
-      box.setAttribute('x', '-46'); box.setAttribute('y', '-28'); box.setAttribute('width', '92'); box.setAttribute('height', '56');
-      box.setAttribute('rx', '8'); box.setAttribute('fill', 'rgba(56,189,248,0.08)'); box.setAttribute('stroke', '#38bdf8');
-      g.appendChild(box);
-    }
+    const rect = document.createElementNS('http://w3.org', 'rect');
+    rect.setAttribute('x', '-52'); rect.setAttribute('y', '-28');
+    rect.setAttribute('width', '104'); rect.setAttribute('height', '56');
+    rect.setAttribute('rx', '10');
+    rect.setAttribute('fill', isFault ? '#450a0a' : '#0f172a');
+    rect.setAttribute('stroke', isFault ? '#ef4444' : '#334155');
+    rect.setAttribute('stroke-width', isFault ? '3' : '2');
+    if (isFault) rect.setAttribute('class', 'fault-highlight');
+    g.appendChild(rect);
 
-    const sym = document.createElementNS('http://w3.org', 'g');
-    sym.setAttribute('transform', `rotate(${comp.rotation})`);
-    sym.innerHTML = getSymbolSVG(comp.type);
-    g.appendChild(sym);
+    const title = document.createElementNS('http://w3.org', 'text');
+    title.setAttribute('x', '0'); title.setAttribute('y', '-6');
+    title.setAttribute('text-anchor', 'middle'); title.setAttribute('fill', isFault ? '#fca5a5' : '#f8fafc');
+    title.setAttribute('font-size', '10'); title.setAttribute('font-weight', 'bold');
+    title.textContent = c.name;
+    g.appendChild(title);
 
-    const lbl = document.createElementNS('http://w3.org', 'text');
-    lbl.setAttribute('x', '0'); lbl.setAttribute('y', '-20'); lbl.setAttribute('text-anchor', 'middle');
-    lbl.setAttribute('fill', '#e2e8f0'); lbl.setAttribute('font-size', '11'); lbl.setAttribute('font-weight', 'bold');
-    lbl.textContent = `${comp.label} (${comp.value})`;
-    g.appendChild(lbl);
+    const sub = document.createElementNS('http://w3.org', 'text');
+    sub.setAttribute('x', '0'); sub.setAttribute('y', '12');
+    sub.setAttribute('text-anchor', 'middle'); sub.setAttribute('fill', isFault ? '#f87171' : '#38bdf8');
+    sub.setAttribute('font-size', '9.5'); sub.textContent = isFault ? '⚠️ CEK KOMPONEN INI' : c.val;
+    g.appendChild(sub);
 
-    DEFAULTS[comp.type].pins.forEach(pin => {
-      const pos = getPinWorldPos(comp, pin);
-      const c = document.createElementNS('http://w3.org', 'circle');
-      c.setAttribute('cx', pos.x - comp.x); c.setAttribute('cy', pos.y - comp.y); c.setAttribute('r', '6');
-      const active = pendingPin && pendingPin.compId === comp.id && pendingPin.pinId === pin.id;
-      c.setAttribute('fill', active ? '#facc15' : '#0ea5e9'); c.setAttribute('class', 'pin-dot');
-      c.onpointerdown = (e) => handlePinClick(e, comp.id, pin.id);
-      g.appendChild(c);
-    });
-
-    g.onpointerdown = (e) => { e.stopPropagation(); selectComponent(comp.id); dragging = { id: comp.id, ox: e.clientX - comp.x, oy: e.clientY - comp.y }; };
     compsLayer.appendChild(g);
   });
 
-  document.getElementById('compCount').textContent = components.length;
-  document.getElementById('bomList').innerHTML = components.map(c => `
-    <div onclick="selectComponent('${c.id}')" class="p-2 rounded bg-slate-950/80 border ${c.id === selectedId ? 'border-sky-500' : 'border-slate-800'} flex justify-between cursor-pointer">
-      <span><b>${c.label}</b> (${c.type})</span><span class="text-sky-400 font-mono">${c.value}</span>
-    </div>`).join('');
+  block.testPoints.forEach(tp => {
+    const measured = tpOverrides[tp.id];
+    const isBad = !!measured;
+    const g = document.createElementNS('http://w3.org', 'g');
+    g.setAttribute('transform', `translate(${tp.x}, ${tp.y})`);
+
+    const badge = document.createElementNS('http://w3.org', 'rect');
+    badge.setAttribute('x', '-44'); badge.setAttribute('y', '-14');
+    badge.setAttribute('width', '88'); badge.setAttribute('height', '26');
+    badge.setAttribute('rx', '6');
+    badge.setAttribute('fill', isBad ? '#7f1d1d' : '#064e3b');
+    badge.setAttribute('stroke', isBad ? '#f87171' : '#34d399');
+    g.appendChild(badge);
+
+    const txt = document.createElementNS('http://w3.org', 'text');
+    txt.setAttribute('x', '0'); txt.setAttribute('y', '3');
+    txt.setAttribute('text-anchor', 'middle'); txt.setAttribute('fill', '#ffffff');
+    txt.setAttribute('font-size', '10'); txt.setAttribute('font-weight', 'bold');
+    txt.textContent = `${tp.id}: ${isBad ? measured : tp.normal}`;
+    g.appendChild(txt);
+
+    tpLayer.appendChild(g);
+  });
 }
 
-const svgEl = document.getElementById('schematicSvg');
-svgEl.onpointermove = (e) => {
-  if (!dragging) return;
-  const comp = components.find(c => c.id === dragging.id);
-  if (comp) { comp.x = Math.round((e.clientX - dragging.ox) / 12) * 12; comp.y = Math.round((e.clientY - dragging.oy) / 12) * 12; render(); }
-};
-svgEl.onpointerup = () => { dragging = null; };
-svgEl.onpointerdown = () => { selectComponent(null); pendingPin = null; document.getElementById('wireHint').classList.add('hidden'); render(); };
+function runDiagnosis() {
+  const target = parseFloat(document.getElementById('targetVolt').value);
+  const measured = parseFloat(document.getElementById('measuredVolt').value);
+  const resEl = document.getElementById('diagnosisResult');
+  const banner = document.getElementById('statusBanner');
 
-function exportSchema() {
-  const blob = new Blob([JSON.stringify({ app: 'ElectroSim', components, wires }, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'skema.json'; a.click();
-}
+  faultCompIds = [];
+  tpOverrides = {};
 
-function importSchema(e) {
-  const file = e.target.files[0]; if (!file) return;
-  const r = new FileReader();
-  r.onload = (ev) => {
-    try { const d = JSON.parse(ev.target.result); components = d.components || []; wires = d.wires || []; selectComponent(null); }
-    catch { alert('File JSON tidak valid'); }
-  };
-  r.readAsText(file);
-}
+  if (isNaN(measured)) return;
 
-function clearCanvas() { if (confirm('Kosongkan kanvas?')) { components = []; wires = []; selectComponent(null); } }
+  // KASUS 1: Target 12V tapi terukur melonjak ke ~24V (atau > 15V)
+  if (target === 12 && measured >= 18) {
+    currentBlock = 'psu12v';
+    document.getElementById('blockSelect').value = 'psu12v';
+    faultCompIds = ['U1', 'GND'];
+    tpOverrides = { TP3: measured + 'V ⚠️', TP4: 'PUTUS / FLOATING' };
+    banner.className = 'absolute top-3 left-3 bg-rose-950/95 border border-rose-500 text-rose-200 text-xs px-3 py-1.5 rounded-lg z-10';
+    banner.innerHTML = `🚨 ANOMALI TEGANGAN TINGGI: Output 12V melonjak jadi <b>${measured}V</b>!`;
 
-function loadPreset(key) {
-  if (key === 'led') {
-    components = [
-      { id: 'c1', type: 'battery', label: 'V1', value: '9V', x: 140, y: 180, rotation: 90 },
-      { id: 'c2', type: 'resistor', label: 'R1', value: '470Ω', x: 260, y: 108, rotation: 0 },
-      { id: 'c3', type: 'led', label: 'D1', value: 'Merah', x: 380, y: 180, rotation: 90 },
-      { id: 'c4', type: 'ground', label: 'GND1', value: '0V', x: 260, y: 276, rotation: 0 }
-    ];
-    wires = [
-      { id: 'w1', fromComp: 'c1', fromPin: 'p1', toComp: 'c2', toPin: 'p1' },
-      { id: 'w2', fromComp: 'c2', fromPin: 'p2', toComp: 'c3', toPin: 'p1' },
-      { id: 'w3', fromComp: 'c3', fromPin: 'p2', toComp: 'c4', toPin: 'p1' },
-      { id: 'w4', fromComp: 'c1', fromPin: 'p2', toComp: 'c4', toPin: 'p1' }
-    ];
-  } else if (key === 'divider') {
-    components = [
-      { id: 'c1', type: 'battery', label: 'Vin', value: '12V', x: 140, y: 180, rotation: 90 },
-      { id: 'c2', type: 'resistor', label: 'R1', value: '10kΩ', x: 280, y: 120, rotation: 90 },
-      { id: 'c3', type: 'resistor', label: 'R2', value: '10kΩ', x: 280, y: 240, rotation: 90 },
-      { id: 'c4', type: 'ground', label: 'GND', value: '0V', x: 280, y: 312, rotation: 0 }
-    ];
-    wires = [
-      { id: 'w1', fromComp: 'c1', fromPin: 'p1', toComp: 'c2', toPin: 'p1' },
-      { id: 'w2', fromComp: 'c2', fromPin: 'p2', toComp: 'c3', toPin: 'p1' },
-      { id: 'w3', fromComp: 'c3', fromPin: 'p2', toComp: 'c4', toPin: 'p1' },
-      { id: 'w4', fromComp: 'c1', fromPin: 'p2', toComp: 'c4', toPin: 'p1' }
-    ];
+    resEl.innerHTML = `
+      <div class="p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/60 text-rose-200">
+        <b>1. IC Regulator 7812 (U1) Short IN-OUT</b><br/>
+        <span class="text-[11px] text-slate-300">Tegangan input 24V langsung tembus ke kaki Output tanpa diturunkan. Wajib lepas IC 7812 sebelum menyalakan mesin agar IC PWM SG3525 tidak ikut jebol!</span>
+      </div>
+      <div class="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/50 text-amber-200">
+        <b>2. Kaki Ground (Pin 2) 7812 Putus / Retak Solderan</b><br/>
+        <span class="text-[11px] text-slate-300">Jika kaki tengah (GND) IC 7812 mengambang (tidak terhubung ke 0V), tegangan referensi hilang dan output otomatis naik menyamai input (24V).</span>
+      </div>
+      <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300">
+        <b>Urutan Cek Multitester:</b><br/>
+        • Ukur <b>TP4 (Kaki tengah 7812)</b> ke GND utama: harus <b>0.0 Ohm</b>.<br/>
+        • Cek mode dioda antara <b>Pin 1 (IN) dan Pin 3 (OUT)</b> 7812: jika bunyi buzzer/0Ω berarti IC short.
+      </div>`;
   }
-  selectComponent(null);
-  document.getElementById('presetSelect').value = '';
+  // KASUS 2: Target 24V melonjak tinggi (> 28V)
+  else if (target === 24 && measured >= 28) {
+    currentBlock = 'psu12v';
+    faultCompIds = ['FB1', 'C1'];
+    tpOverrides = { TP2: measured + 'V ⚠️', TP3: 'BAHAYA OVERVOLT' };
+    banner.className = 'absolute top-3 left-3 bg-rose-950/95 border border-rose-500 text-rose-200 text-xs px-3 py-1.5 rounded-lg z-10';
+    banner.innerHTML = `🚨 SMPS OVER-VOLTAGE: Jalur 24V naik ke <b>${measured}V</b>!`;
+
+    resEl.innerHTML = `
+      <div class="p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/60 text-rose-200">
+        <b>1. Jalur Feedback Optocoupler PC817 / TL431 Putus</b><br/>
+        <span class="text-[11px] text-slate-300">IC PWM SMPS tidak menerima laporan bahwa tegangan sudah mencapai 24V, sehingga duty cycle terus digenjot maksimal.</span>
+      </div>
+      <div class="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/50 text-amber-200">
+        <b>2. Resistor Pembagi Tegangan ke Kaki Ref TL431 Melar/Putus</b><br/>
+        <span class="text-[11px] text-slate-300">Cek resistor SMD/gelang pada jalur sense 24V menuju kaki 1 TL431.</span>
+      </div>`;
+  }
+  // KASUS 3: Tegangan 0V / Mati Total
+  else if (measured <= 1) {
+    faultCompIds = ['IN310', 'D1', 'U1'];
+    tpOverrides = { TP2: '0.0V', TP3: '0.0V' };
+    banner.className = 'absolute top-3 left-3 bg-rose-950/95 border border-rose-500 text-rose-200 text-xs px-3 py-1.5 rounded-lg z-10';
+    banner.innerHTML = `🚨 TEGANGAN HILANG (0V) pada jalur ${target}V!`;
+
+    resEl.innerHTML = `
+      <div class="p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/60 text-rose-200">
+        <b>1. Beban Konslet (Short Circuit)</b><br/>
+        <span class="text-[11px] text-slate-300">Cek resistansi jalur ${target}V ke GND. Sering disebabkan IC PWM SG3525, transistor driver, atau kipas 24V yang short.</span>
+      </div>
+      <div class="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/50 text-amber-200">
+        <b>2. Resistor Startup / IC SMPS (UC3843 / TOP224 / TNY) Mati</b><br/>
+        <span class="text-[11px] text-slate-300">Pastikan <b>TP1 (310V DC)</b> masuk ke trafo SMPS dan resistor startup tidak putus.</span>
+      </div>`;
+  }
+  // KASUS 4: Tegangan Drop (lebih rendah dari target)
+  else if (measured < target - 1.5) {
+    faultCompIds = ['C1', 'D1'];
+    tpOverrides = { TP2: measured + 'V (DROP)', TP3: measured + 'V (DROP)' };
+    banner.className = 'absolute top-3 left-3 bg-amber-950/95 border border-amber-500 text-amber-200 text-xs px-3 py-1.5 rounded-lg z-10';
+    banner.innerHTML = `⚠️ TEGANGAN DROP: Target ${target}V hanya terbaca <b>${measured}V</b>!`;
+
+    resEl.innerHTML = `
+      <div class="p-2.5 rounded-lg bg-amber-950/60 border border-amber-500/60 text-amber-200">
+        <b>1. Elko Filter 24V / 12V Kering (ESR Tinggi)</b><br/>
+        <span class="text-[11px] text-slate-300">Kapasitor filter kehilangan kapasitas sehingga tegangan langsung jatuh saat dibebani kipas atau relai.</span>
+      </div>
+      <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300">
+        <b>2. Beban Berlebih (Overload) pada Jalur Output</b><br/>
+        <span class="text-[11px]">Coba lepas soket kipas 24V atau suplai ke board PWM untuk melihat apakah tegangan kembali naik ke ${target}V.</span>
+      </div>`;
+  } else {
+    resetDiagnosis();
+    return;
+  }
+
+  renderSchematic();
 }
 
-loadPreset('led');
+function resetDiagnosis() {
+  faultCompIds = [];
+  tpOverrides = {};
+  const banner = document.getElementById('statusBanner');
+  banner.className = 'absolute top-3 left-3 bg-emerald-950/90 border border-emerald-500/50 text-emerald-300 text-xs px-3 py-1.5 rounded-lg z-10';
+  banner.innerHTML = '✅ Kondisi Rangkaian: NORMAL';
+  renderSchematic();
+}
+
+function loadWelderBlock(key) {
+  currentBlock = key;
+  resetDiagnosis();
+}
+
+function loadBgImage(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const img = document.getElementById('bgSchematicImg');
+  img.src = URL.createObjectURL(file);
+  img.classList.remove('hidden');
+}
+
+renderSchematic();
