@@ -1,205 +1,132 @@
 const SVG_NS = ['http:/', '/www.w3.org', '/2000/svg'].join('');
-let currentBlock = 'softstart';
-let selectedId = 'NTC1';
-let editMode = false, wireMode = false, wireStart = null, dragging = null;
+let selectedId = 'NTC';
 
-const DEFAULT_BLOCKS = {
-  softstart: {
-    components: [
-      { id: 'AC220',  name: 'Input AC 220V', sub: 'PLN + Cap Filter', funcType: 'ac_in', type: 'trafo', x: 75, y: 120, inNorm: 220, outNorm: 220, inVal: 220, outVal: 220 },
-      { id: 'BRIDGE', name: 'Dioda Bridge', sub: 'Penyearah 220AC→310DC', funcType: 'rectifier_hv', type: 'diode', x: 255, y: 120, inNorm: 220, outNorm: 310, inVal: 220, outVal: 310 },
-      { id: 'NTC1',   name: 'Termistor NTC', sub: 'Jalur Seri Arus Awal', funcType: 'ntc_res', type: 'ic', x: 455, y: 120, inNorm: 310, outNorm: 305, inVal: 310, outVal: 305 },
-      { id: 'DCBUS',  name: 'Elko Utama 400V', sub: 'Rel +310V DC Bus', funcType: 'filter_cap', type: 'cap', x: 675, y: 120, inNorm: 310, outNorm: 310, inVal: 310, outVal: 310 },
-      { id: 'TRIG',   name: 'Dioda + R 18K / 301', sub: 'Sensor AC ke Timer', funcType: 'trig_rc', type: 'diode', x: 165, y: 265, inNorm: 220, outNorm: 15, inVal: 220, outVal: 15 },
-      { id: 'TIMER',  name: 'Transistor + C 401', sub: 'Rangkaian Delay Waktu', funcType: 'timer_rc', type: 'cap', x: 355, y: 265, inNorm: 15, outNorm: 12, inVal: 15, outVal: 12 },
-      { id: 'BYPASS', name: 'MOSFET + Dioda', sub: 'Bypass Paralel NTC', funcType: 'fet_bypass', type: 'ic', x: 555, y: 265, inNorm: 12, outNorm: 310, inVal: 12, outVal: 310 }
-    ],
-    wires: [
-      { from: 'AC220',  to: 'BRIDGE', label: '220V AC' },
-      { from: 'BRIDGE', to: 'NTC1',   label: '+310V DC' },
-      { from: 'NTC1',   to: 'DCBUS',  label: 'Ke Elko' },
-      { from: 'AC220',  to: 'TRIG',   label: 'Cabang AC' },
-      { from: 'TRIG',   to: 'TIMER',  label: '15V DC' },
-      { from: 'TIMER',  to: 'BYPASS', label: 'Gate 12V' },
-      { from: 'BYPASS', to: 'DCBUS',  label: 'Bypass NTC' }
-    ]
-  }
+const SCHEMATIC = {
+  nodes: [
+    { id: 'AC', name: 'AC 220V', type: 'ac', x: 75, y: 165, inV: 220, outV: 220, normOut: 220,
+      msgOk: 'Tegangan PLN 220V AC masuk normal.', msgBad: 'Tegangan AC input hilang atau drop di bawah 190V.' },
+    { id: 'TRIG', name: 'Dioda + R18K/301', type: 'res_v', x: 165, y: 140, inV: 220, outV: 15, normOut: 15,
+      msgOk: 'Penyearah & pembagi tegangan 18K/301 menyuplai 15V ke timer.', msgBad: 'R 18K / 301 putus atau dioda bocor -> rangkaian timer Soft-Start mati.' },
+    { id: 'TR_C', name: 'Transistor + C401', type: 'npn', x: 265, y: 175, inV: 15, outV: 12, normOut: 12,
+      msgOk: 'Timer C 401 & transistor aktif memberi bias 12V ke Gate MOSFET.', msgBad: 'C 401 short ke GND atau transistor rusak -> MOSFET bypass gagal membuka.' },
+    { id: 'NTC', name: 'Termistor NTC', type: 'res_h', x: 355, y: 95, inV: 220, outV: 215, normOut: 215,
+      msgOk: 'NTC menahan lonjakan arus awal saat mesin baru dinyalakan.', msgBad: 'NTC putus/meledak (tanda ada short di blok PSU/Final) atau NTC panas karena bypass gagal.' },
+    { id: 'FET', name: 'MOSFET Bypass', type: 'mosfet', x: 475, y: 175, inV: 12, outV: 310, normOut: 310,
+      msgOk: 'MOSFET menutup jalur bypass sehingga arus penuh mengalir ke Dioda Bridge.', msgBad: 'MOSFET bypass putus (open) -> arus terus lewat NTC sehingga NTC panas/gosong.' },
+    { id: 'BRIDGE', name: 'Dioda Bridge', type: 'bridge', x: 575, y: 245, inV: 215, outV: 310, normOut: 310,
+      msgOk: 'Dioda Bridge menyearahkan 220V AC menjadi +310V DC Bus.', msgBad: 'Dioda Bridge putus/short -> tidak ada +310V DC di rel utama.' },
+    { id: 'ELKO', name: 'Elko Utama 400V', type: 'cap_v', x: 705, y: 165, inV: 310, outV: 310, normOut: 310,
+      msgOk: 'Rel atas (+310V DC) & rel bawah (0V GND) siap menyuplai SMPS & Final.', msgBad: 'Elko utama kering/drop -> tegangan DC Bus turun di bawah 280V.' }
+  ]
 };
-
-let BLOCKS = JSON.parse(localStorage.getItem('welder_ss_v3')) || JSON.parse(JSON.stringify(DEFAULT_BLOCKS));
-function saveLocal() { localStorage.setItem('welder_ss_v3', JSON.stringify(BLOCKS)); }
-
 function el(tag, attrs) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const k in attrs) node.setAttribute(k, attrs[k]);
-  return node;
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  return n;
 }
 
-function analyzeComponentLogic(c) {
-  const vin = c.inVal, vout = c.outVal, target = c.outNorm;
-  const tol = Math.max(1.2, target * 0.12);
+function drawCircuitLines(svg) {
+  const lines = [
+    // Rel Utama Atas (+310V DC) & Rel Bawah (0V GND)
+    'M 575 45 L 770 45',
+    'M 575 295 L 770 295',
+    // Jalur AC 220V -> NTC -> Bridge
+    'M 75 145 L 75 95 L 320 95',
+    'M 390 95 L 575 95 L 575 215',
+    'M 75 185 L 75 275 L 545 275',
+    // Cabang Trigger 18K/301 -> Transistor + C401 -> Gate MOSFET
+    'M 165 95 L 165 115',
+    'M 165 165 L 165 275',
+    'M 165 175 L 245 175',
+    'M 265 145 L 265 95',
+    'M 265 205 L 265 275',
+    'M 285 175 L 445 175',
+    // Jalur Drain-Source MOSFET paralel melintasi NTC
+    'M 475 95 L 475 150',
+    'M 475 200 L 475 245 L 545 245',
+    // Output Bridge ke Rel +310V & Rel 0V
+    'M 575 215 L 575 45',
+    'M 575 275 L 575 295',
+    // Elko Utama di antara Rel Atas & Bawah
+    'M 705 45 L 705 155',
+    'M 705 175 L 705 295'
+  ];
+  lines.forEach(d => svg.appendChild(el('path', { d, fill: 'none', stroke: '#64748b', 'stroke-width': 1.8 })));
 
-  if (c.funcType === 'rectifier_hv') {
-    if (vin >= 180 && vout <= 10)
-      return { status: 'DANGER', title: 'Dioda Bridge Putus / Short!', reason: `AC ${vin}V masuk ke Dioda Bridge tapi DC keluar ${vout}V. Cek 4 kaki Dioda Bridge dengan mode dioda.` };
-    if (vin >= 180 && vout < vin * 1.15)
-      return { status: 'WARN', title: 'Dioda Bridge Pincang / Elko Kering', reason: `${vin}V AC setelah disearahkan harusnya ~${(vin * 1.41).toFixed(0)}V DC. Terukur ${vout}V berarti 1 dioda putus atau elko utama kering.` };
-  }
-  if (c.funcType === 'ntc_res') {
-    if (vin >= 250 && vout <= 10)
-      return { status: 'DANGER', title: 'Termistor NTC Putus / Meledak!', reason: `+310V dari Bridge tidak lewat (${vout}V). NTC putus akibat arus lonjakan short di blok Power Supply atau MOSFET Final.` };
-    if (vin >= 250 && vout < 275)
-      return { status: 'WARN', title: 'NTC Panas (Jalur Bypass Belum Menutup)', reason: `Tegangan drop ke ${vout}V karena arus masih melewati hambatan NTC—MOSFET Bypass di bawah belum aktif.` };
-  }
-  if (c.funcType === 'trig_rc' || c.funcType === 'timer_rc') {
-    if (vout < 8)
-      return { status: 'DANGER', title: 'Rangkaian Delay (R 18K / 301 / C 401) Mati', reason: `Tegangan trigger cuma ${vout}V (normal ${target}V). Cek resistor 18K/301 putus, transistor bocor, atau C 401 short ke GND.` };
-  }
-  if (c.funcType === 'fet_bypass') {
-    if (vin >= 10 && vout < 280)
-      return { status: 'DANGER', title: 'MOSFET Bypass Gagal Menghubungkan NTC!', reason: `Gate sudah mendapat sinyal ${vin}V dari Timer, tapi Drain-Source tidak menghantar (${vout}V). MOSFET Bypass putus atau dioda pengamannya mati.` };
-  }
-  if (vout > target + tol) return { status: 'DANGER', title: `OUT Berlebih (${vout}V > ${target}V)`, reason: `Tegangan keluar melebihi batas normal (${target}V).` };
-  if (vout < target - tol) return { status: 'WARN', title: `OUT Drop / Hilang (${vout}V < ${target}V)`, reason: `Tegangan keluar turun di bawah standar (${target}V).` };
-  return { status: 'OK', title: 'Jalur & Komponen Normal', reason: `IN (${vin}V) → OUT (${vout}V) sesuai skema Soft-Start.` };
+  // Label Rel & Ground
+  const tPlus = el('text', { x: 755, y: 38, fill: '#38bdf8', 'font-size': 11, 'font-weight': 'bold' });
+  tPlus.textContent = '+310V DC'; svg.appendChild(tPlus);
+  const tGnd = el('text', { x: 755, y: 312, fill: '#94a3b8', 'font-size': 11, 'font-weight': 'bold' });
+  tGnd.textContent = '0V (GND)'; svg.appendChild(tGnd);
 }
-function getSymbol(type, color) {
-  if (type === 'cap') return `<line x1="-20" y1="0" x2="-4" y2="0" stroke="${color}" stroke-width="2"/><line x1="-4" y1="-10" x2="-4" y2="10" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="-10" x2="4" y2="10" stroke="#34d399" stroke-width="2.5"/><line x1="4" y1="0" x2="20" y2="0" stroke="${color}" stroke-width="2"/>`;
-  if (type === 'diode') return `<line x1="-20" y1="0" x2="20" y2="0" stroke="${color}" stroke-width="2"/><polygon points="-8,-8 -8,8 8,0" fill="#a855f7"/><line x1="8" y1="-8" x2="8" y2="8" stroke="#e9d5ff" stroke-width="2"/>`;
-  if (type === 'trafo') return `<path d="M-8,-11 Q-2,-5 -8,0 Q-2,5 -8,11 M8,-11 Q2,-5 8,0 Q2,5 8,11" fill="none" stroke="#fbbf24" stroke-width="2"/><line x1="-2" y1="-11" x2="-2" y2="11" stroke="#94a3b8" stroke-width="1.5"/><line x1="2" y1="-11" x2="2" y2="11" stroke="#94a3b8" stroke-width="1.5"/>`;
-  return `<rect x="-15" y="-9" width="30" height="18" rx="3" fill="none" stroke="#38bdf8" stroke-width="2"/><line x1="-20" y1="0" x2="-15" y2="0" stroke="#38bdf8" stroke-width="2"/><line x1="15" y1="0" x2="20" y2="0" stroke="#38bdf8" stroke-width="2"/>`;
+
+function getRealSymbol(type, col) {
+  if (type === 'ac') return `<circle cx="0" cy="0" r="18" fill="#090d16" stroke="${col}" stroke-width="2"/><path d="M-8,0 Q-4,-8 0,0 T8,0" fill="none" stroke="${col}" stroke-width="2"/>`;
+  if (type === 'res_h') return `<rect x="-35" y="-12" width="70" height="24" fill="#090d16"/><polyline points="-35,0 -22,0 -18,-9 -10,9 -2,-9 6,9 14,-9 22,9 26,0 35,0" fill="none" stroke="${col}" stroke-width="2.2"/>`;
+  if (type === 'res_v') return `<rect x="-12" y="-25" width="24" height="50" fill="#090d16"/><polyline points="0,-25 0,-18 -8,-14 8,-7 -8,0 8,7 -8,14 0,18 0,25" fill="none" stroke="${col}" stroke-width="2"/>`;
+  if (type === 'npn') return `<circle cx="0" cy="0" r="18" fill="#090d16" stroke="${col}" stroke-width="1.5"/><line x1="-6" y1="-10" x2="-6" y2="10" stroke="${col}" stroke-width="2.5"/><line x1="-18" y1="0" x2="-6" y2="0" stroke="${col}" stroke-width="2"/><line x1="-6" y1="-5" x2="8" y2="-14" stroke="${col}" stroke-width="2"/><line x1="-6" y1="5" x2="8" y2="14" stroke="${col}" stroke-width="2"/>`;
+  if (type === 'mosfet') return `<circle cx="0" cy="0" r="20" fill="#090d16" stroke="${col}" stroke-width="1.5"/><line x1="-8" y1="-11" x2="-8" y2="11" stroke="${col}" stroke-width="2.5"/><line x1="-22" y1="0" x2="-8" y2="0" stroke="${col}" stroke-width="2"/><line x1="-3" y1="-11" x2="-3" y2="11" stroke="${col}" stroke-width="1.8"/><line x1="-3" y1="-8" x2="10" y2="-8" stroke="${col}" stroke-width="2"/><line x1="-3" y1="8" x2="10" y2="8" stroke="${col}" stroke-width="2"/>`;
+  if (type === 'bridge') return `<polygon points="0,-26 26,0 0,26 -26,0" fill="#090d16" stroke="${col}" stroke-width="2"/><text x="0" y="4" text-anchor="middle" fill="${col}" font-size="10" font-weight="bold">~ ±</text>`;
+  return `<rect x="-16" y="-10" width="32" height="20" fill="#090d16"/><line x1="-14" y1="-6" x2="14" y2="-6" stroke="#34d399" stroke-width="3"/><line x1="-14" y1="6" x2="14" y2="6" stroke="#34d399" stroke-width="3"/>`;
 }
 
 function renderSchematic() {
-  const block = BLOCKS[currentBlock];
-  const wiresLayer = document.getElementById('wiresLayer');
-  const compsLayer = document.getElementById('componentsLayer');
-  wiresLayer.innerHTML = ''; compsLayer.innerHTML = '';
+  const wires = document.getElementById('wiresLayer');
+  const comps = document.getElementById('componentsLayer');
+  wires.innerHTML = ''; comps.innerHTML = '';
+  drawCircuitLines(wires);
 
-  block.wires.forEach(w => {
-    const c1 = block.components.find(x => x.id === w.from), c2 = block.components.find(x => x.id === w.to);
-    if (!c1 || !c2) return;
-    const res = analyzeComponentLogic(c1);
-    const col = res.status === 'OK' ? '#38bdf8' : '#ef4444';
-    let d = '';
-    if (c1.y === c2.y) {
-      d = `M ${c1.x + 62} ${c1.y} L ${c2.x - 62} ${c2.y}`;
-    } else if (c2.y > c1.y) {
-      d = `M ${c1.x} ${c1.y + 44} L ${c1.x} ${c2.y} L ${c2.x - 62} ${c2.y}`;
-    } else {
-      d = `M ${c1.x + 62} ${c1.y} L ${c2.x} ${c1.y} L ${c2.x} ${c2.y + 44}`;
+  SCHEMATIC.nodes.forEach(n => {
+    const isBad = Math.abs(n.outV - n.normOut) > Math.max(1.5, n.normOut * 0.12);
+    const isSel = selectedId === n.id;
+    const col = isBad ? '#ef4444' : (isSel ? '#fbbf24' : '#38bdf8');
+    const g = el('g', { transform: `translate(${n.x}, ${n.y})`, style: 'cursor:pointer' });
+
+    if (isSel || isBad) {
+      g.appendChild(el('circle', { r: 28, fill: isBad ? 'rgba(239,68,68,0.18)' : 'rgba(251,191,36,0.12)', stroke: col, 'stroke-dasharray': '3 2' }));
     }
-    wiresLayer.appendChild(el('path', { d, fill: 'none', stroke: col, 'stroke-width': 2.5 }));
-    if (w.label) {
-      const lx = c1.y === c2.y ? (c1.x + c2.x) / 2 : (c2.y > c1.y ? c1.x + 35 : c2.x - 38);
-      const ly = c1.y === c2.y ? c1.y - 7 : (c2.y > c1.y ? c2.y - 7 : c1.y - 7);
-      const txt = el('text', { x: lx, y: ly, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': 9, 'font-weight': 'bold' });
-      txt.textContent = w.label;
-      wiresLayer.appendChild(txt);
-    }
-  });
 
-  block.components.forEach(c => {
-    const res = analyzeComponentLogic(c);
-    const isFault = res.status !== 'OK', isSel = selectedId === c.id;
-    const g = el('g', { transform: `translate(${c.x}, ${c.y})`, style: 'cursor:pointer' });
-
-    const rect = el('rect', { x: -62, y: -44, width: 124, height: 88, rx: 11, fill: isFault ? '#450a0a' : (isSel ? '#0c2d48' : '#0f172a'), stroke: isFault ? '#ef4444' : (isSel ? '#38bdf8' : '#334155'), 'stroke-width': (isFault || isSel) ? 3 : 2 });
-    if (isFault) rect.setAttribute('class', 'fault-highlight');
-    g.appendChild(rect);
-
-    const sym = el('g', { transform: 'translate(0, -22)' });
-    sym.innerHTML = getSymbol(c.type, isFault ? '#fca5a5' : '#94a3b8');
+    const sym = el('g', {});
+    sym.innerHTML = getRealSymbol(n.type, col);
     g.appendChild(sym);
 
-    const title = el('text', { x: 0, y: 2, 'text-anchor': 'middle', fill: '#f8fafc', 'font-size': 10, 'font-weight': 'bold' });
-    title.textContent = c.name; g.appendChild(title);
+    const lbl = el('text', { x: 0, y: -26, 'text-anchor': 'middle', fill: '#f8fafc', 'font-size': 10, 'font-weight': 'bold' });
+    lbl.textContent = n.name; g.appendChild(lbl);
 
-    const sub = el('text', { x: 0, y: 14, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': 8.2 });
-    sub.textContent = c.sub; g.appendChild(sub);
+    const vTag = el('text', { x: 0, y: 36, 'text-anchor': 'middle', fill: isBad ? '#fca5a5' : '#34d399', 'font-size': 9.5, 'font-weight': 'bold' });
+    vTag.textContent = `IN:${n.inV}V → OUT:${n.outV}V`; g.appendChild(vTag);
 
-    g.appendChild(el('rect', { x: -56, y: 21, width: 52, height: 18, rx: 4, fill: '#020617', stroke: '#0284c7' }));
-    const inTxt = el('text', { x: -30, y: 33, 'text-anchor': 'middle', fill: '#38bdf8', 'font-size': 9, 'font-weight': 'bold' });
-    inTxt.textContent = `IN:${c.inVal}V`; g.appendChild(inTxt);
-
-    g.appendChild(el('rect', { x: 4, y: 21, width: 52, height: 18, rx: 4, fill: isFault ? '#7f1d1d' : '#064e3b', stroke: isFault ? '#f87171' : '#10b981' }));
-    const outTxt = el('text', { x: 30, y: 33, 'text-anchor': 'middle', fill: '#ffffff', 'font-size': 9, 'font-weight': 'bold' });
-    outTxt.textContent = `OUT:${c.outVal}V`; g.appendChild(outTxt);
-
-    g.onpointerdown = (e) => {
-      e.stopPropagation();
-      if (wireMode) {
-        if (!wireStart) wireStart = c.id;
-        else if (wireStart !== c.id) { block.wires.push({ from: wireStart, to: c.id, label: '' }); wireStart = null; saveLocal(); renderSchematic(); }
-        return;
-      }
-      selectComp(c.id);
-      if (editMode) dragging = { id: c.id, ox: e.clientX, oy: e.clientY, sx: c.x, sy: c.y };
-    };
-    compsLayer.appendChild(g);
+    g.onpointerdown = () => selectComp(n.id);
+    comps.appendChild(g);
   });
 }
 
 function selectComp(id) {
   selectedId = id;
-  const c = BLOCKS[currentBlock].components.find(x => x.id === id);
-  if (!c) return;
-  document.getElementById('compTitle').textContent = `⚡ ${c.name}`;
-  document.getElementById('compSub').textContent = c.sub;
+  const n = SCHEMATIC.nodes.find(x => x.id === id);
+  if (!n) return;
+  document.getElementById('compTitle').textContent = `⚡ ${n.name}`;
+  document.getElementById('compSub').textContent = 'Simbol Skema Asli Soft-Start';
   document.getElementById('ioControls').style.display = 'block';
-  document.getElementById('inMeasured').value = c.inVal;
-  document.getElementById('outMeasured').value = c.outVal;
-  document.getElementById('inNormalHint').textContent = `Baku IN: ${c.inNorm} V`;
-  document.getElementById('outNormalHint').textContent = `Baku OUT: ${c.outNorm} V`;
-  document.getElementById('editFields').style.display = editMode ? 'block' : 'none';
-  if (editMode) {
-    document.getElementById('edName').value = c.name;
-    document.getElementById('edSub').value = c.sub;
-    document.getElementById('edInNorm').value = c.inNorm;
-    document.getElementById('edOutNorm').value = c.outNorm;
-  }
-  const res = analyzeComponentLogic(c);
+  document.getElementById('inMeasured').value = n.inV;
+  document.getElementById('outMeasured').value = n.outV;
+  document.getElementById('inNormalHint').textContent = `Baku IN: ${n.inV} V`;
+  document.getElementById('outNormalHint').textContent = `Baku OUT: ${n.normOut} V`;
+
+  const isBad = Math.abs(n.outV - n.normOut) > Math.max(1.5, n.normOut * 0.12);
   const diag = document.getElementById('diagBox');
-  diag.className = res.status === 'DANGER' ? 'res-box res-danger' : (res.status === 'WARN' ? 'res-box res-warn' : 'res-box res-ok');
-  diag.innerHTML = `<b>${res.status === 'DANGER' ? '🚨' : (res.status === 'WARN' ? '⚠️' : '✅')} ${res.title}</b><br/><br/>${res.reason}`;
+  diag.className = isBad ? 'res-box res-danger' : 'res-box res-ok';
+  diag.innerHTML = isBad ? `🚨 <b>Gangguan pada ${n.name}:</b><br/><br/>${n.msgBad}` : `✅ <b>${n.name} Normal:</b><br/><br/>${n.msgOk}`;
   renderSchematic();
 }
 
 function simulateFromComponent() {
-  const block = BLOCKS[currentBlock];
-  const c = block.components.find(x => x.id === selectedId);
-  if (!c) return;
-  c.inVal = parseFloat(document.getElementById('inMeasured').value) || 0;
-  c.outVal = parseFloat(document.getElementById('outMeasured').value) || 0;
-  block.wires.filter(w => w.from === c.id).forEach(w => {
-    const next = block.components.find(x => x.id === w.to);
-    if (next) next.inVal = c.outVal;
-  });
-  selectComp(c.id);
+  const n = SCHEMATIC.nodes.find(x => x.id === selectedId);
+  if (!n) return;
+  n.inV = parseFloat(document.getElementById('inMeasured').value) || 0;
+  n.outV = parseFloat(document.getElementById('outMeasured').value) || 0;
+  selectComp(n.id);
 }
 
-const svgEl = document.getElementById('schematicSvg');
-svgEl.onpointermove = (e) => {
-  if (!dragging || !editMode) return;
-  const rect = svgEl.getBoundingClientRect();
-  const c = BLOCKS[currentBlock].components.find(x => x.id === dragging.id);
-  if (c) {
-    c.x = Math.round((dragging.sx + (e.clientX - dragging.ox) * (820 / rect.width)) / 10) * 10;
-    c.y = Math.round((dragging.sy + (e.clientY - dragging.oy) * (340 / rect.height)) / 10) * 10;
-    renderSchematic();
-  }
-};
-svgEl.onpointerup = () => { if (dragging) { dragging = null; saveLocal(); } };
-
-function toggleEditMode() { editMode = !editMode; wireMode = false; wireStart = null; document.getElementById('btnEditMode').classList.toggle('btn-active', editMode); document.getElementById('editToolbar').style.display = editMode ? 'flex' : 'none'; selectComp(selectedId); }
-function toggleWireMode() { wireMode = !wireMode; wireStart = null; document.getElementById('btnWireMode').classList.toggle('btn-active', wireMode); }
-function updateMeta() { const c = BLOCKS[currentBlock].components.find(x => x.id === selectedId); if (!c) return; c.name = document.getElementById('edName').value; c.sub = document.getElementById('edSub').value; c.inNorm = parseFloat(document.getElementById('edInNorm').value) || 0; c.outNorm = parseFloat(document.getElementById('edOutNorm').value) || 0; saveLocal(); selectComp(c.id); }
-function addNewComp(type) { const id = 'C_' + Date.now(); BLOCKS[currentBlock].components.push({ id, name: 'Komponen Baru', sub: 'Nilai...', funcType: 'general', type, x: 400, y: 180, inNorm: 12, outNorm: 12, inVal: 12, outVal: 12 }); saveLocal(); selectComp(id); }
-function deleteSelectedComp() { const b = BLOCKS[currentBlock]; b.components = b.components.filter(x => x.id !== selectedId); b.wires = b.wires.filter(w => w.from !== selectedId && w.to !== selectedId); saveLocal(); if (b.components.length) selectComp(b.components[0].id); else renderSchematic(); }
-function clearLastWire() { BLOCKS[currentBlock].wires.pop(); saveLocal(); renderSchematic(); }
-function loadWelderBlock(key) { if (BLOCKS[key]) { currentBlock = key; selectComp(BLOCKS[key].components[0].id); } }
-function exportJSON() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(BLOCKS, null, 2)], { type: 'application/json' })); a.download = 'skema-softstart.json'; a.click(); }
-function importJSON(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = (ev) => { BLOCKS = JSON.parse(ev.target.result); saveLocal(); selectComp(BLOCKS[currentBlock].components[0].id); }; r.readAsText(f); }
-function resetAll() { BLOCKS = JSON.parse(JSON.stringify(DEFAULT_BLOCKS)); localStorage.removeItem('welder_ss_v3'); selectComp('NTC1'); }
-
-selectComp('NTC1');
+function resetAll() { location.reload(); }
+selectComp('NTC');
